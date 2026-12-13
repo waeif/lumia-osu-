@@ -1,0 +1,42 @@
+---
+description: 1. öncelik — Güvenlik (token/anahtar, yetki, SQL, girdi doğrulama, Discord bahsetmeleri)
+alwaysApply: true
+---
+
+# 1. Öncelik: Güvenlik
+
+Güvenlik diğer üç ilkeden önce gelir. Daha hızlı veya daha kullanışlı ama daha az güvenli bir çözüm kabul edilmez.
+
+## Gizli Anahtarlar
+- `DISCORD_TOKEN`, `OSU_CLIENT_SECRET` ve osu! erişim token'ı yalnızca ortam değişkeninden okunur; koda, teste, örnek dosyaya, commit'e yazılmaz.
+- `.env`, `data/*.db`, `logs/` Git'e eklenmez; `.env.example` yalnızca değişken adlarını içerir.
+- Anahtarlar log'a, hata mesajına veya Discord mesajına asla yazılmaz (logger'da `redact` ayarı).
+- Bot açılırken eksik ortam değişkeni varsa açık bir hata ile durur.
+
+## Yetkilendirme
+- Yönetim komutları (turnuva oluştur/kapat/başlat/iptal, sonuç onayla/düzelt, ayarlar) **her çağrıda sunucu tarafında** `lib/permissions.js` ile kontrol edilir. Discord'da komutu gizlemek tek başına yetki kontrolü sayılmaz.
+- Bir sunucudaki turnuva ve maç verisine başka sunucudan erişilemez; her sorgu `guild_id` ile sınırlıdır.
+- Maç sonucunu yalnızca o maçın iki oyuncusu veya organizatör bildirebilir; kazanan yalnızca bu iki oyuncudan biri olabilir.
+- Butonlara basan kişinin işlemi yapmaya yetkili olduğu her butonda yeniden kontrol edilir (buton ID'sine güvenilmez).
+
+## Hesap Bağlama
+- osu! hesabı, sahipliği doğrulanmadan (profil doğrulama kodu) Discord hesabına bağlanmaz.
+- Bir osu! hesabı en fazla bir Discord hesabına bağlı olabilir.
+
+## Veritabanı
+- Tüm sorgular hazır ifadeler (`db.prepare(...).run(params)`) ile; SQL içine string birleştirme yasak.
+- Birden fazla tabloyu değiştiren işlemler `db.transaction()` içinde.
+
+## Girdi
+- Her komut parametresi doğrulanır: tür, uzunluk (turnuva adı ≤ 64, açıklama ≤ 500), izinli karakterler, sayı aralıkları.
+- Kullanıcı metni içeren her bot mesajında `allowedMentions: { parse: [] }` — `@everyone`/`@here`/rol bahsetmesi tetiklenmez.
+
+## Hata ve Günlük
+- Kullanıcıya iç ayrıntı (stack trace, SQL, dosya yolu) gösterilmez.
+- Kritik işlemler `audit_log` tablosuna kim/ne/ne zaman olarak yazılır.
+
+## Kontrol Listesi (her görev sonunda)
+- [ ] Koda veya log'a gizli değer girdi mi?
+- [ ] Yönetim işleminde sunucu tarafı yetki kontrolü var mı?
+- [ ] Sorgular parametreli ve `guild_id` ile sınırlı mı?
+- [ ] Kullanıcı girdisi doğrulandı, bahsetmeler kapalı mı?

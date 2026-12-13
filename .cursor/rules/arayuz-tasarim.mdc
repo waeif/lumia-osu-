@@ -1,0 +1,45 @@
+---
+description: 4. öncelik — Front-end (Discord arayüzü) tasarım kalitesi: embed, buton, menü, modal
+alwaysApply: true
+---
+
+# 4. Öncelik: Front-End Tasarım Kalitesi (Discord Arayüzü)
+
+Lumia'nın web arayüzü yoktur; kullanıcının gördüğü **front-end Discord'daki mesajlardır**. Bu kurallar embed, buton, seçim menüsü ve modal tasarımı içindir.
+
+## Ortak Şablonlar
+- Tüm embed'ler `lib/embeds.js` içindeki ortak fonksiyonlarla üretilir; komut dosyasında elle embed renklendirme yapılmaz.
+- Renk paleti tek yerde tanımlıdır:
+
+  | Tür | Renk |
+  |---|---|
+  | Lumia ana renk / bilgi | `#8B5CF6` (mor) |
+  | Başarı | `#22C55E` |
+  | Uyarı | `#F59E0B` |
+  | Hata | `#EF4444` |
+  | osu! bağlantılı içerik | `#FF66AA` (osu! pembesi) |
+
+- Her embed altbilgisinde "Lumia" ve ilgili turnuva adı; zaman damgası.
+
+## Embed Düzeni
+- Başlık kısa (≤ 60 karakter), açıklama en fazla birkaç satır; ayrıntılar alanlara (`fields`) bölünür.
+- Sayısal veriler (rank, ELO, skor) satır içi alanlarda yan yana hizalanır.
+- Tablo benzeri listeler (sıralama, eşleşmeler) kod bloğu içinde sabit genişlikte hizalanır.
+- Oyuncu profili: osu! avatarı küçük resim, ülke bayrağı, bağlantılı osu! profil adresi.
+- Discord sınırlarına uyulur (embed başına 25 alan, 6000 karakter); uzun listeler sayfalanır.
+
+## Bileşenler
+- Buton stilleri anlamlı: ana eylem `Primary`, onay `Success`, iptal/itiraz `Danger`, gezinme `Secondary`.
+- Butonlarda emoji + kısa Türkçe etiket (✅ Onayla, ⚔️ Katıl, 🚪 Ayrıl).
+- Kullanılamayan buton gizlenmez, **devre dışı** gösterilir (ör. kontenjan dolu).
+- Çok alanlı girişlerde (turnuva oluşturma) modal form; alanlarda yer tutucu örnek metin.
+
+## Tutarlılık
+- Aynı kavram her yerde aynı adla ve aynı emojiyle geçer (🏆 turnuva, ⚔️ maç, 📈 ELO).
+- Durum rozetleri sabit: 🟢 Kayıt açık · 🟡 Kayıt kapalı · 🔵 Devam ediyor · ⚪ Tamamlandı · 🔴 İptal.
+- Bot profil resmi, açıklaması ve durum metni ayarlıdır.
+
+## Kontrol Listesi (her görev sonunda)
+- [ ] Ortak embed fonksiyonu ve palet kullanıldı mı?
+- [ ] Mesaj masaüstü **ve** mobil Discord'da düzgün görünüyor mu?
+- [ ] Discord karakter/alan sınırları aşılmıyor mu?
