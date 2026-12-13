@@ -1,0 +1,38 @@
+---
+description: 3. öncelik — Kullanıcı deneyimi (Türkçe, net komutlar, ephemeral mesajlar, anlaşılır hatalar)
+alwaysApply: true
+---
+
+# 3. Öncelik: Kullanıcı Deneyimi (UX)
+
+## Dil ve Komutlar
+- Tüm komut adları, açıklamaları, seçenekleri ve mesajlar **Türkçe**; kısa ve tahmin edilebilir (`/turnuva katil`, `/sonuc bildir`).
+- Her komut ve parametrenin Discord'da görünen açıklaması doldurulur.
+- Turnuva, maç ve oyuncu seçimi için **otomatik tamamlama (autocomplete)** kullanılır; kullanıcı ID ezberlemez.
+- Sık işlemler butonla tek tıktır (Katıl / Ayrıl / Onayla / İtiraz et).
+
+## Geri Bildirim
+- Her komut mutlaka yanıt verir; bot asla sessiz kalmaz.
+- Yalnızca kişiyi ilgilendiren yanıtlar (hata, onay, kişisel bilgi) **ephemeral** (yalnızca o kişi görür); herkesi ilgilendirenler (turnuva duyurusu, eşleşmeler, şampiyon) kanala.
+- Uzun işlemde "Lumia düşünüyor…" göstergesi (defer).
+
+## Hata Mesajları
+- Ne oldu + ne yapmalısın formatı: "Bu turnuvaya katılmak için önce osu! hesabını bağlamalısın → `/hesap bagla`".
+- Teknik terim, hata kodu, İngilizce sistem mesajı gösterilmez.
+- Eksik/hatalı parametrede hangi parametrenin hatalı olduğu söylenir.
+
+## Güvenli Eylemler
+- Geri alınamaz işlemlerde (turnuva iptali, hesap kaldırma, sonuç düzeltme) **onay butonu** ve ne olacağının açıklaması.
+- Butonların süresi dolunca devre dışı bırakılır; eski butona basan kişi bilgilendirilir.
+
+## Yeni Kullanıcı
+- `/yardim`: rolüne göre kullanabileceği komutları listeler.
+- İlk kez komut kullanan ve hesap bağlamamış oyuncuya bir sonraki adım söylenir.
+
+## Erişilebilirlik
+- Anlam yalnızca renk veya emojiyle verilmez; durum her zaman yazıyla da belirtilir.
+
+## Kontrol Listesi (her görev sonunda)
+- [ ] Her yol (başarı/hata) bir yanıtla bitiyor mu?
+- [ ] Kişisel yanıtlar ephemeral mı?
+- [ ] Hata mesajı bir sonraki adımı söylüyor mu?

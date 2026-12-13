@@ -1,0 +1,14 @@
+---
+description: Yol haritası ile çalışma — token dostu bağlam, faz dosyaları, DEVAM.md
+alwaysApply: true
+---
+
+# Yol Haritası ile Çalışma
+
+- Yol haritası `yol-haritasi/` klasöründedir: `YOL_HARITASI.md` (dizin) + `faz-1.md` … `faz-9.md`.
+- **Token dostu bağlam:** Bir görevde yalnızca `YOL_HARITASI.md` ve üzerinde çalışılan **tek** faz dosyasını oku. Diğer faz dosyalarını kullanıcı istemedikçe açma.
+- Büyük dosyaları baştan sona okuma; ilgili bölümü arayıp (grep) yalnızca onu oku.
+- Görev: faz dosyasındaki ilk işaretsiz `- [ ]` madde, ya da kullanıcının söylediği madde. Kapsam dışı maddelere dokunma.
+- Görev bitince ilgili kutuyu `- [x]` yap ve faz dosyasındaki **4 İlke Kontrolü** maddelerini tek tek doğrulayıp kısa rapor ver.
+- Commit mesajı önerisi: `[Faz N] Kısa Türkçe açıklama`.
+- Oturum sonunda `DEVAM.md` dosyasına: tamamlananlar, yarım kalanlar, sıradaki adım (en fazla 15 satır).

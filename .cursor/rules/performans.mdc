@@ -1,0 +1,35 @@
+---
+description: 2. öncelik — Performans ve hız (Discord 3 sn kuralı, osu! API, SQLite)
+alwaysApply: true
+---
+
+# 2. Öncelik: Performans ve Hız
+
+## Discord Etkileşimleri
+- Discord bir etkileşime **3 saniye** içinde yanıt bekler. 1 saniyeden uzun sürebilecek her işlemde (osu! API çağrısı, turnuva başlatma) önce `deferReply()` yapılır, sonra `editReply()`.
+- Yalnızca gerekli Gateway intent'leri açılır (`Guilds`); mesaj içeriği intent'i kullanılmaz.
+- Slash komutları her başlangıçta değil, yalnızca `npm run deploy-commands` ile kaydedilir.
+
+## osu! API
+- Erişim token'ı bellekte tutulur, süresi dolmadan yeniden alınmaz.
+- Profil yanıtları kısa süre (5 dk) önbelleğe alınır.
+- Her istekte zaman aşımı (5 sn); 429 yanıtında `Retry-After` beklenir, döngüsel yeniden deneme yapılmaz.
+- Döngü içinde tek tek API çağrısı yapılmaz; gerekiyorsa toplu uç nokta kullanılır.
+
+## Veritabanı
+- `PRAGMA journal_mode = WAL` ve sık sorgulanan kolonlarda indeks.
+- Hazır ifadeler bir kez oluşturulup tekrar kullanılır.
+- Sorgularda `SELECT *` yerine gereken kolonlar; listeler sayfalı (sayfa başına 10).
+- N+1 sorgu yok: liste için tek JOIN'li sorgu.
+
+## Kod
+- İş kuralları saf fonksiyon; eşleşme ağacı bir kez üretilir, her istekte yeniden hesaplanmaz.
+- Gereksiz paket eklenmez; Node'un yerleşik özellikleri (`fetch`, `--env-file`, `crypto.randomInt`) tercih edilir.
+
+## Hedefler
+- Veritabanı işlemi olan komut yanıtı < 1 sn; osu! API çağrısı olan komut < 3 sn.
+
+## Kontrol Listesi (her görev sonunda)
+- [ ] Uzun işlemde `deferReply` var mı?
+- [ ] Harici istekte zaman aşımı ve önbellek var mı?
+- [ ] Sorgu indeksli ve sayfalı mı?

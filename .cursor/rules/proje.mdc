@@ -1,0 +1,31 @@
+---
+description: Lumia proje kuralları — amaç, kapsam, teknoloji, kod yazım düzeni
+alwaysApply: true
+---
+
+# Lumia — Proje Kuralları
+
+## Proje
+Lumia, osu! toplulukları için Discord üzerinden çalışan bir turnuva yönetimi ve rekabetçi eşleştirme botudur: osu! hesap bağlama, turnuva oluşturma/kayıt, tek eleme eşleşme, maç sonucu onayı, ELO puanlama ve sıralama.
+
+## Kapsam Sınırı
+- İlk sürüm **yalnızca Discord botudur**. Web sitesi, web paneli, Express sunucusu vb. ekleme.
+- Yalnızca tek eleme formatı. "Zaman kalırsa" listesindeki özellikler (takım turnuvası, mappool, ek formatlar) zorunlu kapsam bitmeden yazılmaz.
+
+## Teknoloji
+- Sürümler: `yol-haritasi/TEKNOLOJILER.md`. Node.js 24 LTS, JavaScript (ES Modules), discord.js 14.28.1, better-sqlite3 13.2.0, pino 10.4.0, vitest 5.1.2.
+- Yeni paket ekleme veya sürüm değiştirme gerekiyorsa önce gerekçe yaz ve onay iste.
+- osu! API v2 çağrıları yerleşik `fetch` ile, yalnızca `services/osuApi.js` içinden yapılır.
+
+## Kod Düzeni
+- `src/commands/` her komut bir dosya; komut dosyası yalnızca girdiyi alır, işi `services/`'e devreder.
+- İş kuralları (`services/`) Discord'dan bağımsız saf fonksiyonlar olarak yazılır ki test edilebilsin.
+- Veritabanına yalnızca `db/repositories/` üzerinden erişilir.
+- Fonksiyonlara JSDoc ile parametre/dönüş tipi yazılır.
+- Değişken ve fonksiyon adları İngilizce veya Türkçe olabilir ama dosya içinde tutarlı olmalı; kullanıcıya görünen tüm metinler **Türkçe**.
+
+## Çalışma Yöntemi
+- Mevcut çalışan kodu gereksiz yere değiştirme; yalnızca görevin gerektirdiği dosyalara dokun.
+- Büyük değişiklikten (yeni tablo, mimari değişiklik, yeni komut grubu) önce plan sun ve onay al.
+- Her görev küçük ve tek başına test edilebilir olsun; iş kuralı yazınca testini de yaz.
+- AI'ın yazdığı kod öğrenci incelemesinden ve testten geçmeden "bitti" sayılmaz.
