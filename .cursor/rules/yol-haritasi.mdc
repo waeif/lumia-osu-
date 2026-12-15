@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Yol Haritası ile Çalışma
 
-- Yol haritası `yol-haritasi/` klasöründedir: `YOL_HARITASI.md` (dizin) + `faz-1.md` … `faz-9.md`.
+- Yol haritası `yol-haritasi/` klasöründedir: `YOL_HARITASI.md` (dizin) + `faz-1.md` … `faz-10.md`.
 - **Token dostu bağlam:** Bir görevde yalnızca `YOL_HARITASI.md` ve üzerinde çalışılan **tek** faz dosyasını oku. Diğer faz dosyalarını kullanıcı istemedikçe açma.
 - Büyük dosyaları baştan sona okuma; ilgili bölümü arayıp (grep) yalnızca onu oku.
 - Görev: faz dosyasındaki ilk işaretsiz `- [ ]` madde, ya da kullanıcının söylediği madde. Kapsam dışı maddelere dokunma.

@@ -42,7 +42,7 @@ ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + 
 
 `dotenv` paketi kullanılmaz; Node 24'ün yerleşik `node --env-file=.env` özelliği kullanılır.
 
-## Barındırma (Faz 9'da kesinleşecek)
+## Barındırma (Faz 10'da kesinleşecek)
 
 | Seçenek | Not |
 |---|---|
