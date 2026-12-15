@@ -1,11 +1,11 @@
-# Faz 2 — Proje Altyapısı ⬜
+# Faz 2 — Proje Altyapısı 🔄
 
 **Hedef:** Discord sunucusuna bağlanan, slash komutlarına yanıt veren ve hataları güvenli yakalayan iskelet bot.
 **Ön koşullar:** Faz 1.
 
 ## Görevler (TODO)
 
-- [ ] GitHub deposunu oluştur, `.gitignore` ve `.env.example` ekle
+- [x] GitHub deposunu oluştur, `.gitignore` ve `.env.example` ekle
 - [ ] `npm init`, `"type": "module"`, TEKNOLOJILER.md'deki sürümleri **tam sürüm** olarak yükle
 - [ ] ESLint + Prettier ayarları, `npm run lint` / `npm run format` betikleri
 - [ ] Discord Developer Portal'da uygulama ve bot oluştur; yalnızca gereken izinleri ve intent'leri aç (`Guilds`)
