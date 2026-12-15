@@ -1,0 +1,31 @@
+# Faz 10 — Barındırma, Kurulum ve Sunum ⬜
+
+**Hedef:** Botu gerçek bir Discord sunucusunda sürekli çalışır hâle getirmek, belgelemek ve sunmak.
+**Ön koşullar:** Faz 9.
+
+## Görevler (TODO)
+
+- [ ] Barındırma ortamına karar ver (TEKNOLOJILER.md'deki seçenekler; kalıcı disk şart, maliyet notu)
+- [ ] Sunucuya Node.js 24 LTS kur, depoyu çek, `npm ci --omit=dev`
+- [ ] `.env` dosyasını sunucuda oluştur (izin: yalnızca sahibi okuyabilir, `chmod 600`)
+- [ ] pm2 ile başlat, çökmede otomatik yeniden başlatma, sunucu açılışında otomatik başlama
+- [ ] Günlük otomatik veritabanı yedeği (cron + `npm run backup`), son 7 yedek saklanır
+- [ ] Global slash komutlarını kaydet, botu gerçek kulüp/topluluk sunucusuna davet et
+- [ ] README.md: proje tanımı, kurulum, `.env` değişkenleri, osu!/Discord uygulaması oluşturma, komut listesi, ekran görüntüleri
+- [ ] Kullanım kılavuzu (oyuncular ve organizatörler için kısa rehber)
+- [ ] Demo turnuvası: en az 4 gerçek oyuncuyla baştan sona
+- [ ] Sunum: problem → çözüm → canlı demo → mimari → test sonuçları → AI kullanım süreci
+- [ ] `v1.0.0` etiketi ve GitHub Release notları
+
+## 4 İlke Kontrolü
+
+- **Güvenlik:** Sunucuda SSH anahtarla giriş, parola ile giriş kapalı; bot kullanıcısı root değil; `.env` dosya izinleri kısıtlı; token sızarsa yenileme adımları README'de.
+- **Performans:** Bot RAM/CPU kullanımı pm2 ile izleniyor; yanıt süresi gerçek sunucuda ölçülüyor (hedef < 1 sn, osu! API çağrısı olan komutlarda < 3 sn).
+- **UX:** Yeni kullanıcı için `/yardim` komutu ve sabitlenmiş "nasıl kullanılır" mesajı.
+- **Arayüz Tasarımı:** Bot profil resmi, açıklaması ve durum mesajı ("/yardim | osu! turnuvaları") ayarlı.
+
+## Kabul Kriterleri
+
+- [ ] Bot bilgisayar kapalıyken de gerçek sunucuda çalışıyor
+- [ ] Proje önerisi §10'daki 10 başarı ölçütünün tamamı canlı demoda gösteriliyor
+- [ ] README'yi izleyen biri botu sıfırdan kurabiliyor

@@ -49,4 +49,4 @@ logs/
 |---|---|
 | `v0.1.0` | Faz 2 sonu — bot sunucuya bağlanıyor |
 | `v0.5.0` | Faz 6 sonu — uçtan uca turnuva oynanabiliyor |
-| `v1.0.0` | Faz 9 sonu — teslim sürümü |
+| `v1.0.0` | Faz 10 sonu — teslim sürümü |

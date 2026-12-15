@@ -24,21 +24,22 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 6 | [faz-6.md](faz-6.md) | Eşleşme ve sonuç sistemi (tek eleme) | ⬜ |
 | 7 | [faz-7.md](faz-7.md) | ELO puanlama ve oyuncu sıralaması | ⬜ |
 | 8 | [faz-8.md](faz-8.md) | Yetkilendirme, hata yönetimi ve testler | ⬜ |
-| 9 | [faz-9.md](faz-9.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
+| 9 | [faz-9.md](faz-9.md) | İstatistik ve maç geçmişi komutları | ⬜ |
+| 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
 
-Fazlar, proje önerisindeki 9 geliştirme aşamasıyla birebir aynı sıradadır.
+Faz 1–8 ve Faz 10, proje önerisindeki 9 geliştirme aşamasıyla aynı sıradadır. Faz 9, önerideki "zaman kalırsa" listesinden alınan istatistik özelliğidir; barındırmadan önce yapılır ki canlı demoda gösterilebilsin.
 
 ## Fazlar Arası Bağımlılık
 
 ```
-Faz 1 → Faz 2 → Faz 3 → Faz 4 → Faz 5 → Faz 6 → Faz 7 → Faz 8 → Faz 9
+Faz 1 → Faz 2 → Faz 3 → Faz 4 → Faz 5 → Faz 6 → Faz 7 → Faz 8 → Faz 9 → Faz 10
 ```
 
 Faz 8'deki yetki ve hata kuralları baştan uygulanır; Faz 8 bunları **tamamlar ve test eder**.
 
 ## Teslim İçin Zorunlu Kapsam (proje önerisi §5)
 
-1. Bot gerçek bir Discord sunucusunda çalışıyor → Faz 2, 9
+1. Bot gerçek bir Discord sunucusunda çalışıyor → Faz 2, 10
 2. Oyuncu kaydı ve osu! hesap bağlama → Faz 4
 3. Kalıcı veri saklama → Faz 3
 4. Turnuva oluşturma ve katılımcı kaydı → Faz 5
@@ -47,12 +48,11 @@ Faz 8'deki yetki ve hata kuralları baştan uygulanır; Faz 8 bunları **tamamla
 7. Temel ELO puanlama ve sıralama → Faz 7
 8. Yetkilendirme, hata yönetimi, temel testler → Faz 8
 
-## Zaman Kalırsa (Faz 9 sonrası — zorunlu kapsam bitmeden başlanmaz)
+## Zaman Kalırsa (Faz 10 sonrası — zorunlu kapsam bitmeden başlanmaz)
 
 - [ ] Takım turnuvası formatları
 - [ ] Mappool yönetim araçları
 - [ ] Performansa dayalı ayrıntılı eşleştirme
-- [ ] Gelişmiş istatistik ve maç geçmişi komutları
 - [ ] Çift eleme / round robin gibi ek formatlar
 
 ## Her Faz Dosyasının Şablonu

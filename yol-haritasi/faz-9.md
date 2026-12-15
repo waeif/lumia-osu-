@@ -1,31 +1,35 @@
-# Faz 9 — Barındırma, Kurulum ve Sunum ⬜
+# Faz 9 — İstatistik ve Maç Geçmişi Komutları ⬜
 
-**Hedef:** Botu gerçek bir Discord sunucusunda sürekli çalışır hâle getirmek, belgelemek ve sunmak.
-**Ön koşullar:** Faz 8.
+**Hedef:** Veritabanında zaten biriken maç ve puan verisinden oyunculara ve organizatörlere anlamlı istatistikler göstermek. Yeni tablo gerekmez; yalnızca okuma sorguları ve yeni komutlar eklenir.
+**Ön koşullar:** Faz 7 (puanlama ve `rating_history`), Faz 8 (yetki ve hata altyapısı).
+
+> Bu özellik, proje önerisindeki "zaman kalırsa eklenecek özellikler" listesinden ("Gelişmiş istatistik ve maç geçmişi komutları") alınarak ayrı bir faza dönüştürülmüştür.
 
 ## Görevler (TODO)
 
-- [ ] Barındırma ortamına karar ver (TEKNOLOJILER.md'deki seçenekler; kalıcı disk şart, maliyet notu)
-- [ ] Sunucuya Node.js 24 LTS kur, depoyu çek, `npm ci --omit=dev`
-- [ ] `.env` dosyasını sunucuda oluştur (izin: yalnızca sahibi okuyabilir, `chmod 600`)
-- [ ] pm2 ile başlat, çökmede otomatik yeniden başlatma, sunucu açılışında otomatik başlama
-- [ ] Günlük otomatik veritabanı yedeği (cron + `npm run backup`), son 7 yedek saklanır
-- [ ] Global slash komutlarını kaydet, botu gerçek kulüp/topluluk sunucusuna davet et
-- [ ] README.md: proje tanımı, kurulum, `.env` değişkenleri, osu!/Discord uygulaması oluşturma, komut listesi, ekran görüntüleri
-- [ ] Kullanım kılavuzu (oyuncular ve organizatörler için kısa rehber)
-- [ ] Demo turnuvası: en az 4 gerçek oyuncuyla baştan sona
-- [ ] Sunum: problem → çözüm → canlı demo → mimari → test sonuçları → AI kullanım süreci
-- [ ] `v1.0.0` etiketi ve GitHub Release notları
+- [ ] `services/stats.js`: Discord'dan bağımsız saf fonksiyonlar + birim testleri
+  - [ ] Toplam maç, galibiyet, mağlubiyet, kazanma oranı
+  - [ ] En uzun galibiyet serisi ve şu anki seri
+  - [ ] En yüksek ELO ve tarihi
+  - [ ] Katıldığı turnuva sayısı, şampiyonluk sayısı, en iyi derece
+- [ ] `db/repositories/statsRepository.js`: tek JOIN'li okuma sorguları (yalnızca `guild_id` ile sınırlı)
+- [ ] `/istatistik [kullanici]`: oyuncunun istatistik kartı
+- [ ] `/kafa-kafaya <oyuncu1> <oyuncu2>`: iki oyuncunun birbirine karşı maç sayısı ve skoru
+- [ ] `/gecmis` komutunu genişlet: sayfalama (◀ ▶ butonları) ve turnuvaya göre filtre seçeneği
+- [ ] `/turnuva ozet <turnuva>`: tamamlanmış turnuvanın şampiyonu, finalist, toplam maç, en büyük sürpriz (ELO farkı en yüksek galibiyet)
+- [ ] `/sunucu-istatistik`: sunucudaki toplam oyuncu, turnuva, maç sayısı ve en aktif 5 oyuncu
+- [ ] Hiç maçı olmayan oyuncu ve boş sunucu durumları için anlaşılır mesajlar
+- [ ] Yeni komutların `docs/komutlar.md` ve `/yardim` içine eklenmesi
 
 ## 4 İlke Kontrolü
 
-- **Güvenlik:** Sunucuda SSH anahtarla giriş, parola ile giriş kapalı; bot kullanıcısı root değil; `.env` dosya izinleri kısıtlı; token sızarsa yenileme adımları README'de.
-- **Performans:** Bot RAM/CPU kullanımı pm2 ile izleniyor; yanıt süresi gerçek sunucuda ölçülüyor (hedef < 1 sn, osu! API çağrısı olan komutlarda < 3 sn).
-- **UX:** Yeni kullanıcı için `/yardim` komutu ve sabitlenmiş "nasıl kullanılır" mesajı.
-- **Arayüz Tasarımı:** Bot profil resmi, açıklaması ve durum mesajı ("/yardim | osu! turnuvaları") ayarlı.
+- **Güvenlik:** Yalnızca okuma yapan komutlar; tüm sorgular parametreli ve `guild_id` ile sınırlı, bir sunucunun istatistiği başka sunucuda görünmez; `kullanici` parametresi yalnızca Discord kullanıcı seçicisinden alınır.
+- **Performans:** İstatistikler tek sorguda hesaplanır (döngü içinde sorgu yok); `matches(player1_id)`, `matches(player2_id)`, `rating_history(player_id)` indeksleri eklenir; geçmiş listesi sayfa başına 10 kayıt; komut yanıtı < 1 sn.
+- **UX:** Oyuncu kendi istatistiği için parametre girmek zorunda değil; boş durumda "Henüz maç oynamadın, `/turnuva katil` ile başla" gibi yönlendirme; sayfa butonları süresi dolunca devre dışı kalır.
+- **Arayüz Tasarımı:** İstatistik kartı ortak embed şablonuyla; sayılar satır içi alanlarda yan yana; galibiyet serisi 🔥, şampiyonluk 🏆 ile; kafa kafaya karşılaştırmada iki oyuncu iki sütunda hizalı.
 
 ## Kabul Kriterleri
 
-- [ ] Bot bilgisayar kapalıyken de gerçek sunucuda çalışıyor
-- [ ] Proje önerisi §10'daki 10 başarı ölçütünün tamamı canlı demoda gösteriliyor
-- [ ] README'yi izleyen biri botu sıfırdan kurabiliyor
+- [ ] `/istatistik` bir oyuncunun maç, galibiyet, oran ve seri bilgisini doğru gösteriyor (test verisiyle elle hesaplananla aynı)
+- [ ] `/kafa-kafaya` hiç karşılaşmamış iki oyuncuda çökmeden bilgi mesajı veriyor
+- [ ] `stats.js` birim testleri geçiyor
