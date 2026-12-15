@@ -1,0 +1,107 @@
+# Slash Komutları
+
+> Faz 1 çıktısı. Komut ve seçenek **adları** ASCII küçük harf (yazması kolay: `katil`, `sonuc`), Discord'da görünen **açıklamalar** Türkçe karakterli ve doldurulmuş.
+> Yetkiler → [yetki-matrisi.md](yetki-matrisi.md). Her üst komut `src/commands/` altında **tek dosyadır**; alt komutlar o dosyada yönlendirilir, iş `services/`'e devredilir.
+
+**Sütunlar:**
+- **Görünürlük:** 🔒 = ephemeral (yalnızca kullanan görür) · 📢 = kanala
+- **Defer:** ✅ = 1 sn'den uzun sürebilir (osu! API, ağaç üretimi) → önce `deferReply()`, sonra `editReply()`
+- **AC** = otomatik tamamlama (autocomplete) — kullanıcı ID ezberlemez
+
+## /hesap — osu! hesap bağlantısı
+
+| Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `bagla` | `osu_kullanici` (metin, 2–32, zorunlu) — osu! kullanıcı adı veya ID | Doğrulama kodu üretir, ✅ Doğrula butonu verir | 🔒 | ✅ |
+| `dogrula` | — | Profildeki kodu osu! API'den kontrol eder, eşleşirse bağlar | 🔒 | ✅ |
+| `kaldir` | — | Onay butonuyla bağlantıyı kaldırır | 🔒 | — |
+
+## /profil
+
+| Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|
+| `kullanici` (Discord üyesi, isteğe bağlı; boşsa kendisi) | osu! avatarı, 🇹🇷 bayrak, rank, pp, sunucu ELO'su, G/M | 📢 | ✅ (profil 5 dk önbellekte değilse) |
+
+## /turnuva
+
+| Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `olustur` | — (modal açılır) | Modal: **Ad** (≤64), **Açıklama** (≤500, isteğe bağlı), **Kontenjan** (2–64), **Maç formatı** BO (1,3,5,7,9,11,13), **Rank aralığı** (isteğe bağlı, ör. `1000-50000`) | Onay 🔒, duyuru 📢 | — |
+| `kayit-kapat` | `turnuva` (AC, `kayit_acik` olanlar) | Kaydı kapatır, Katıl butonu devre dışı | 🔒 + duyuru güncellenir | — |
+| `baslat` | `turnuva` (AC, `kayit_acik`/`kayit_kapali`) | Onay butonu → ağacı üretir, ilk turu duyurur | Onay 🔒, eşleşmeler 📢 | ✅ |
+| `iptal` | `turnuva` (AC, bitmemişler), `sebep` (metin, ≤200, isteğe bağlı) | Onay butonuyla iptal | Onay 🔒, duyuru 📢 | — |
+| `katil` | `turnuva` (AC, `kayit_acik`) | Kayıt olur (rank aralığı varsa güncel rank kontrolü) | 🔒 | ✅ |
+| `ayril` | `turnuva` (AC, oyuncunun kayıtlı olduğu, başlamamış) | Onay butonuyla ayrılır | 🔒 | — |
+| `bilgi` | `turnuva` (AC, hepsi) | Durum rozeti, kontenjan, BO, rank aralığı, organizatör | 🔒 | — |
+| `katilimcilar` | `turnuva` (AC), `sayfa` (tam sayı ≥1, isteğe bağlı) | Seribaşı sıralı liste, sayfa başına 10, ◀️ ▶️ | 🔒 | — |
+
+## /eslesmeler
+
+| Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|
+| `turnuva` (AC; sunucuda tek aktif turnuva varsa isteğe bağlı), `tur` (tam sayı ≥1, isteğe bağlı) | Eşleşme ağacı: tur tur, kod bloğunda hizalı tablo; maç durumları yazıyla | 🔒 | — |
+
+## /sonuc
+
+| Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `bildir` | `mac` (AC: oyuncunun kendi `bekliyor` maçları; organizatöre tüm maçlar), `kazanan` (üye), `kazanan_skor` (tam sayı), `kaybeden_skor` (tam sayı) | Oyuncu bildirirse rakibe ✅ Onayla / ⚠️ İtiraz et butonları; organizatör bildirirse doğrudan onaylanır | Bildirim 📢 (rakip görsün), hata 🔒 | — |
+| `onayla` | `mac` (AC: `bildirildi`/`itiraz` maçlar) | Bekleyen bildirimi kabul eder | 🔒 + kanal güncellemesi 📢 | — |
+| `duzelt` | `mac` (AC: sonuçlanmış maçlar), `kazanan`, `kazanan_skor`, `kaybeden_skor`, `sebep` (metin, ≤200, zorunlu) | Onay butonuyla sonucu değiştirir, ELO yeniden hesaplanır | Onay 🔒, sonuç 📢 | — |
+
+Skor doğrulaması: BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden skoru `0 … ⌈n/2⌉−1`. Discord tarafında `min/max` verilir, sunucu tarafında yeniden kontrol edilir.
+
+## /siralama ve /gecmis
+
+| Komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `/siralama` | `sayfa` (isteğe bağlı) | Sunucu ELO sıralaması, 10'arlı sayfa, kod bloğunda hizalı | 📢 | — |
+| `/gecmis` | `kullanici` (isteğe bağlı), `sayfa` | Son maçlar: turnuva, rakip, skor, ELO ±, sayfalı | 🔒 | — |
+
+## /ayarlar
+
+| Alt komut | Seçenekler | Açıklama | Görünürlük |
+|---|---|---|---|
+| `organizator-rolu` | `rol` (rol) | Organizatör rolünü belirler | 🔒 |
+| `kayit-kanali` | `kanal` (yazı kanalı) | Duyuruların gideceği kanal; botun yazma izni kontrol edilir | 🔒 |
+
+`/ayarlar` Discord'da `setDefaultMemberPermissions(ManageGuild)` ile gizlenir — **bu yalnızca görünümdür**, yetki her çağrıda `lib/permissions.js` ile tekrar kontrol edilir.
+
+## /yardim *(Faz 1'de eklendi — UX kuralı gereği)*
+
+| Seçenekler | Açıklama | Görünürlük |
+|---|---|---|
+| — | Kullanıcının rolüne göre komutları gruplar (Oyuncu / Organizatör / Yönetici). Hesap bağlı değilse ilk adımı söyler. | 🔒 |
+
+---
+
+## Butonlar ve Modallar
+
+`customId` biçimi: `alan:eylem:id` (ör. `turnuva:katil:42`). **ID'ye güvenilmez**: her basışta kayıt veritabanından `guild_id` ile okunur ve kullanıcının yetkisi yeniden kontrol edilir.
+
+| Bileşen | Nerede | Stil | Kim basabilir |
+|---|---|---|---|
+| ✅ Doğrula | `/hesap bagla` yanıtı | Success | Kodu alan kişi |
+| ⚔️ Katıl | Turnuva duyurusu | Primary (dolu/kapalıysa devre dışı) | Herkes |
+| 🚪 Ayrıl | Turnuva duyurusu | Secondary | Kayıtlı oyuncu |
+| ℹ️ Bilgi | Turnuva duyurusu | Secondary | Herkes |
+| ✅ Onayla / ⚠️ İtiraz et | Sonuç bildirimi | Success / Danger | Bildirmeyen rakip, organizatör |
+| ✅ Onayla / ❌ Vazgeç | Geri alınamaz işlemler | Success veya Danger / Secondary | Komutu başlatan kişi |
+| ◀️ ▶️ | Sayfalı listeler | Secondary | Komutu kullanan kişi |
+| Turnuva oluştur modalı | `/turnuva olustur` | — | Organizatör |
+
+Onay butonlarının süresi **5 dakika**; dolunca devre dışı bırakılır, eski butona basan kişiye "Bu onayın süresi doldu, komutu tekrar çalıştır." denir.
+
+## Girdi Doğrulama Özeti
+
+| Alan | Kural |
+|---|---|
+| Turnuva adı | 3–64 karakter; harf (Türkçe dahil), rakam, boşluk, `- _ . # ! ( )`; aynı sunucuda **aktif** turnuvalar arasında benzersiz |
+| Açıklama | ≤ 500 karakter, Markdown kaçışlanır |
+| Kontenjan | 2–64 tam sayı |
+| BO | 1, 3, 5, 7, 9, 11, 13 |
+| Rank aralığı | `alt-üst`, 1 ≤ alt ≤ üst ≤ 10.000.000 |
+| Sebep | ≤ 200 karakter |
+| osu! kullanıcı adı | 2–32 karakter; harf, rakam, boşluk, `- _ [ ]` veya yalnızca rakam (ID) |
+
+Kullanıcı metni içeren her bot mesajında `allowedMentions: { parse: [] }`.
