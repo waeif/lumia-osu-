@@ -4,6 +4,8 @@
  */
 import { openDatabase } from './connection.js';
 import { migrate } from './migrate.js';
+import { createAuditRepository } from './repositories/auditRepository.js';
+import { createGuildSettingsRepository } from './repositories/guildSettingsRepository.js';
 import { createPlayerRepository } from './repositories/playerRepository.js';
 
 /**
@@ -12,6 +14,8 @@ import { createPlayerRepository } from './repositories/playerRepository.js';
 export function createRepositories(db) {
   return Object.freeze({
     players: createPlayerRepository(db),
+    guildSettings: createGuildSettingsRepository(db),
+    audit: createAuditRepository(db),
   });
 }
 
