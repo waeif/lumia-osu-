@@ -7,17 +7,18 @@
 
 - [x] `db/connection.js`: better-sqlite3 bağlantısı, `journal_mode = WAL`, `foreign_keys = ON`
 - [x] Basit migration sistemi: `db/migrations/001_*.sql` … sırayla çalışır, `schema_version` tablosunda takip
-- [ ] Tablolar:
-  - [ ] `players` (discord_id UNIQUE, osu_id UNIQUE, osu_username, country, rating, created_at)
-  - [ ] `guild_settings` (guild_id, organizer_role_id, log_channel_id)
-  - [ ] `tournaments` (id, guild_id, name, description, max_players, status, created_by, created_at)
-  - [ ] `tournament_participants` (tournament_id, player_id, seed, joined_at; UNIQUE ikilisi)
-  - [ ] `matches` (id, tournament_id, round, position, player1_id, player2_id, winner_id, score, status)
-  - [ ] `match_reports` (match_id, reported_by, winner_id, score, status, reviewed_by)
-  - [ ] `rating_history` (player_id, match_id, old_rating, new_rating, change, created_at)
-  - [ ] `audit_log` (guild_id, user_id, action, target, details, created_at)
-- [ ] İndeksler: `players.discord_id`, `tournaments(guild_id, status)`, `matches(tournament_id, round)`
-- [ ] `CHECK` kısıtları: durum alanları yalnızca izinli değerler; `max_players` 2–128
+- [x] Tablolar (`001_baslangic_semasi.sql`, ayrıntılar `docs/veri-modeli.md`; tümü `STRICT`):
+  - [x] `players` (discord_id UNIQUE, osu_user_id UNIQUE, osu profil önbelleği, doğrulama alanları, linked_at, created_at)
+  - [x] `guild_settings` (guild_id, organizer_role_id, registration_channel_id, updated_by, updated_at)
+  - [x] `tournaments` (id, guild_id, name, description, status, max_participants, best_of, rank_min/max, created_by, champion_player_id, …)
+  - [x] `tournament_participants` (tournament_id, player_id, seed, osu_rank_at_join, joined_at; PK ikilisi)
+  - [x] `matches` (id, tournament_id, guild_id, round, position, player1/2_id, winner_id, player1/2_score, status, next_match_id, next_slot, …)
+  - [x] `match_reports` (match_id, reporter_discord_id, winner_id, winner_score, loser_score, status, responded_by, …)
+  - [x] `player_ratings` (guild_id, player_id, elo, matches_played, wins, losses — sunucu bazlı ELO, Faz 1 kararı)
+  - [x] `rating_history` (guild_id, player_id, match_id, elo_before, elo_after, delta, reason, created_at)
+  - [x] `audit_log` (guild_id, actor_discord_id, action, target_type, target_id, details JSON, created_at)
+- [x] İndeksler: `players.discord_id`, `tournaments(guild_id, status)`, `matches(tournament_id, round, position)` ve `docs/veri-modeli.md` listesindekiler
+- [x] `CHECK` kısıtları: durum alanları yalnızca izinli değerler; `max_participants` 2–64
 - [ ] Repository katmanı (`db/repositories/*.js`): tüm sorgular hazır (prepared) ifadelerle
 - [ ] Çok adımlı işlemler (`turnuvayı başlat`, `sonucu onayla`) `db.transaction()` içinde
 - [ ] Yedekleme betiği: `npm run backup` → `data/backups/lumia-YYYYMMDD.db`
