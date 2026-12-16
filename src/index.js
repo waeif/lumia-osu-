@@ -6,9 +6,12 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { ConfigError, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
+import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
 import { loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
+import { createAccountService } from './services/accountService.js';
+import { createOsuApi } from './services/osuApi.js';
 
 let config;
 try {
@@ -37,8 +40,18 @@ if (database.applied.length > 0) {
   logger.info({ migrations: database.applied }, 'Veritabanı şeması güncellendi');
 }
 
+// osu! API: token ilk istekte alınır ve bellekte tutulur.
+const osuApi = createOsuApi({
+  clientId: config.osuClientId,
+  clientSecret: config.osuClientSecret,
+});
+
 /** @type {import('./lib/commandLoader.js').CommandContext} */
-const commandContext = Object.freeze({ repos: database.repos });
+const commandContext = Object.freeze({
+  repos: database.repos,
+  osuApi,
+  account: createAccountService({ repos: database.repos, osuApi }),
+});
 
 const commands = await loadCommands();
 
@@ -59,8 +72,10 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand()) {
     await handleCommand(interaction, commands, commandContext);
+  } else if (interaction.isButton()) {
+    await handleButton(interaction, commands, commandContext);
   }
-  // Buton, menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
+  // Menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
 });
 
 client.on(Events.Error, (error) => logger.error({ err: error }, 'Discord istemci hatası'));
