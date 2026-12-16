@@ -8,11 +8,12 @@
 - `services/osuErrors.js`: osu! hataları → Türkçe "ne oldu + ne yapmalısın"
 - `transactions.linkAccount`: bağlama + `audit_log` tek transaction (kod denetim kaydına yazılmaz)
 - `/hesap bagla`, `/hesap dogrula`, ✅ Doğrula butonu, `/hesap kaldir` (5 dk onay, devam eden turnuvada engel); `interactions/buttonHandler.js` (customId `komut:eylem[:id]`)
-- 238 test geçiyor
+- `/profil [kullanici]` (`services/profileService.js`): 5 dk'dan eskiyse osu!'dan yenilenir, osu! kapalıysa kayıtlı bilgi + uyarı
+- 252 test geçiyor · Kod görevleri bitti; yalnızca öğrenci adımları ve kabul kriterleri kaldı
 
 ## Yarım kalanlar
 - Öğrenci: osu! OAuth uygulaması + `.env`; `npm run deploy-commands`; test sunucusunda bağla→doğrula akışını dene
 - Kabul kriterleri gerçek osu! API ve Discord ile denenince işaretlenecek (`location` alanı geliyor mu?)
 
 ## Sıradaki adım
-- `/profil [kullanici]` (osu! bilgileri + sunucu ELO'su + G/M)
+- Kabul kriterleri doğrulanınca Faz 4 ✅ → Faz 5 (turnuva modülü)
