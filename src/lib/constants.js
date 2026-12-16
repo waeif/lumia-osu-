@@ -1,0 +1,28 @@
+/**
+ * Lumia'nın ortak sabitleri: renk paleti ve kavram emojileri.
+ * Renkler yalnızca burada tanımlanır; komut dosyalarında renk yazılmaz.
+ */
+
+/** Embed renk paleti (Discord sayı biçiminde). */
+export const COLORS = Object.freeze({
+  info: 0x8b5cf6, // Lumia ana renk (mor)
+  success: 0x22c55e,
+  warning: 0xf59e0b,
+  error: 0xef4444,
+  osu: 0xff66aa, // osu! pembesi
+});
+
+/** Her yerde aynı kavram için aynı emoji kullanılır. */
+export const EMOJI = Object.freeze({
+  tournament: '🏆',
+  match: '⚔️',
+  elo: '📈',
+  player: '👤',
+  success: '✅',
+  error: '❌',
+  warning: '⚠️',
+  info: 'ℹ️',
+});
+
+/** Embed altbilgisindeki uygulama adı. */
+export const APP_NAME = 'Lumia';

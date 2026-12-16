@@ -1,0 +1,7 @@
+node_modules/
+data/
+coverage/
+package-lock.json
+# Belgeler elle düzenleniyor; tabloları bozmamak için biçimlendirilmez
+*.md
+.cursor/

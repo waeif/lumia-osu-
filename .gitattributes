@@ -1,0 +1,3 @@
+# Tüm metin dosyaları depoda ve çalışma klasöründe LF satır sonuyla tutulur
+# (Windows/Linux farkından doğan "LF will be replaced by CRLF" uyarılarını ve gereksiz farkları önler)
+* text=auto eol=lf
