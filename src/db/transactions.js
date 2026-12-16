@@ -369,9 +369,32 @@ export function createTransactions(db, repos) {
     return { ok: true };
   }
 
+  /**
+   * @param {{ playerId: number }} input
+   * @returns {SimpleResult & { osuUsername?: string }}
+   */
+  function unlinkAccountTx({ playerId }) {
+    const player = repos.players.findById(playerId);
+    if (!player || player.osuUserId === null) return { ok: false, reason: 'bagli_degil' };
+    if (repos.participants.countOngoingTournamentsOfPlayer(playerId) > 0) {
+      return { ok: false, reason: 'devam_eden_turnuva' };
+    }
+    repos.players.unlinkOsuAccount(playerId);
+    repos.audit.log({
+      guildId: null,
+      actorId: player.discordId,
+      action: 'hesap_kaldir',
+      targetType: 'player',
+      targetId: playerId,
+      details: { osuUserId: player.osuUserId, osuUsername: player.osuUsername },
+    });
+    return { ok: true, osuUsername: player.osuUsername };
+  }
+
   const startTournament = db.transaction(startTournamentTx);
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
   const linkAccount = db.transaction(linkAccountTx);
+  const unlinkAccount = db.transaction(unlinkAccountTx);
 
   return {
     /**
@@ -403,6 +426,17 @@ export function createTransactions(db, repos) {
      */
     linkAccount(input) {
       return linkAccount.immediate(input);
+    },
+
+    /**
+     * osu! bağlantısını kaldırır ve denetim kaydı yazar. ELO ve maç geçmişi korunur.
+     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz.
+     * Başarısızlık nedenleri: `bagli_degil`, `devam_eden_turnuva`.
+     * @param {{ playerId: number }} input
+     * @returns {SimpleResult & { osuUsername?: string }}
+     */
+    unlinkAccount(input) {
+      return unlinkAccount.immediate(input);
     },
   };
 }

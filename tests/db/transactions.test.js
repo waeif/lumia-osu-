@@ -464,3 +464,45 @@ describe('linkAccount', () => {
     );
   });
 });
+
+describe('unlinkAccount', () => {
+  const auditActions = () =>
+    t.db
+      .prepare('SELECT action FROM audit_log')
+      .all()
+      .map((r) => r.action);
+
+  it('bağlantıyı kaldırır, ELO geçmişini korur, denetim kaydı yazar', () => {
+    const p = linkedPlayer(t, 1);
+    expect(repos.transactions.unlinkAccount({ playerId: p.id })).toEqual({
+      ok: true,
+      osuUsername: 'oyuncu1',
+    });
+    expect(repos.players.findById(p.id).osuUserId).toBeNull();
+    expect(auditActions()).toEqual(['hesap_kaldir']);
+  });
+
+  it('bağlı değilse veya oyuncu yoksa reddeder', () => {
+    const p = repos.players.getOrCreate('300000000000000001');
+    expect(repos.transactions.unlinkAccount({ playerId: p.id }).reason).toBe('bagli_degil');
+    expect(repos.transactions.unlinkAccount({ playerId: 9999 }).reason).toBe('bagli_degil');
+    expect(auditActions()).toEqual([]);
+  });
+
+  it('devam eden turnuvadaki oyuncuyu engeller', () => {
+    const { tournamentId, players } = openTournament(2);
+    repos.tournaments.transitionStatus(GUILD_A, tournamentId, 'kayit_acik', 'devam_ediyor');
+
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id })).toEqual({
+      ok: false,
+      reason: 'devam_eden_turnuva',
+    });
+    expect(repos.players.findById(players[0].id).osuUserId).not.toBeNull();
+    expect(repos.participants.countOngoingTournamentsOfPlayer(players[0].id)).toBe(1);
+  });
+
+  it('kaydı açık veya tamamlanmış turnuva engel değildir', () => {
+    const { players } = openTournament(2);
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id }).ok).toBe(true);
+  });
+});
