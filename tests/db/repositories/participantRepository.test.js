@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestDb, GUILD_A, GUILD_B } from '../../helpers/db.js';
+
+const ORGANIZER = '100000000000000001';
+const NOW = '2026-12-16T12:00:00.000Z';
+
+let t, repos;
+beforeEach(() => {
+  t = createTestDb();
+  repos = t.repos;
+});
+afterEach(() => t.close());
+
+/** @param {number} n Discord kimliğinin son haneleri */
+const player = (n) => repos.players.getOrCreate(`2000000000000000${String(n).padStart(2, '0')}`);
+
+const tournament = (maxParticipants = 4, guildId = GUILD_A) =>
+  repos.tournaments.create(guildId, {
+    name: 'Kupa',
+    maxParticipants,
+    createdBy: ORGANIZER,
+  });
+
+describe('participantRepository.add', () => {
+  it('oyuncuyu ekler; ikinci kez eklemez', () => {
+    const tId = tournament();
+    const p = player(1);
+    expect(repos.participants.add(GUILD_A, tId, p.id, 15000, NOW)).toBe('eklendi');
+    expect(repos.participants.add(GUILD_A, tId, p.id, 15000, NOW)).toBe('zaten_kayitli');
+    expect(repos.participants.count(GUILD_A, tId)).toBe(1);
+    expect(repos.participants.isParticipant(GUILD_A, tId, p.id)).toBe(true);
+  });
+
+  it('kontenjan dolunca reddeder', () => {
+    const tId = tournament(2);
+    repos.participants.add(GUILD_A, tId, player(1).id, null, NOW);
+    repos.participants.add(GUILD_A, tId, player(2).id, null, NOW);
+    expect(repos.participants.add(GUILD_A, tId, player(3).id, null, NOW)).toBe('kontenjan_dolu');
+    expect(repos.participants.count(GUILD_A, tId)).toBe(2);
+  });
+
+  it('kayıt kapalıysa reddeder', () => {
+    const tId = tournament();
+    repos.tournaments.transitionStatus(GUILD_A, tId, 'kayit_acik', 'kayit_kapali', NOW);
+    expect(repos.participants.add(GUILD_A, tId, player(1).id, null, NOW)).toBe('kayit_kapali');
+  });
+
+  it('başka sunucunun turnuvasına eklemez', () => {
+    const tId = tournament();
+    expect(repos.participants.add(GUILD_B, tId, player(1).id, null, NOW)).toBe('turnuva_yok');
+    expect(repos.participants.count(GUILD_A, tId)).toBe(0);
+  });
+});
+
+describe('participantRepository.remove', () => {
+  it('turnuva başlamadan önce ayrılmaya izin verir', () => {
+    const tId = tournament();
+    const p = player(1);
+    repos.participants.add(GUILD_A, tId, p.id, null, NOW);
+    expect(repos.participants.remove(GUILD_A, tId, p.id)).toBe(true);
+    expect(repos.participants.remove(GUILD_A, tId, p.id)).toBe(false);
+  });
+
+  it('turnuva başladıktan sonra ayrılmaya izin vermez', () => {
+    const tId = tournament();
+    const p = player(1);
+    repos.participants.add(GUILD_A, tId, p.id, null, NOW);
+    repos.tournaments.transitionStatus(GUILD_A, tId, 'kayit_acik', 'devam_ediyor', NOW);
+    expect(repos.participants.remove(GUILD_A, tId, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, tId, p.id)).toBe(true);
+  });
+
+  it('başka sunucudan çıkarma yapılamaz', () => {
+    const tId = tournament();
+    const p = player(1);
+    repos.participants.add(GUILD_A, tId, p.id, null, NOW);
+    expect(repos.participants.remove(GUILD_B, tId, p.id)).toBe(false);
+    expect(repos.participants.count(GUILD_B, tId)).toBe(0);
+    expect(repos.participants.isParticipant(GUILD_B, tId, p.id)).toBe(false);
+  });
+});
+
+describe('participantRepository listeleri', () => {
+  it('listPage: rank sırasıyla, sayfalı, oyuncu bilgileriyle', () => {
+    const tId = tournament(16);
+    const ranks = [5000, null, 100, 2500, 800, 40000, 12, 900, 3000, 7000, 60000, 1];
+    ranks.forEach((rank, i) => {
+      const p = player(i + 1);
+      repos.players.linkOsuAccount(p.id, {
+        osuUserId: 1000 + i,
+        username: `oyuncu${i + 1}`,
+        countryCode: 'TR',
+        rank,
+        pp: null,
+        avatarUrl: null,
+      });
+      repos.participants.add(GUILD_A, tId, p.id, rank, NOW);
+    });
+
+    const first = repos.participants.listPage(GUILD_A, tId, { page: 1 });
+    expect(first.total).toBe(12);
+    expect(first.items).toHaveLength(10);
+    expect(first.items.map((r) => r.osuRankAtJoin)).toEqual([
+      1, 12, 100, 800, 900, 2500, 3000, 5000, 7000, 40000,
+    ]);
+    expect(first.items[0]).toMatchObject({ osuUsername: 'oyuncu12', osuCountryCode: 'TR' });
+
+    const second = repos.participants.listPage(GUILD_A, tId, { page: 2 });
+    // Rank'ı olmayan oyuncu en sonda
+    expect(second.items.map((r) => r.osuRankAtJoin)).toEqual([60000, null]);
+  });
+
+  it('listForSeeding güncel rank ile katılım sırasına göre döner', () => {
+    const tId = tournament();
+    const a = player(1);
+    const b = player(2);
+    repos.participants.add(GUILD_A, tId, a.id, 500, '2026-12-16T10:00:00.000Z');
+    repos.participants.add(GUILD_A, tId, b.id, 300, '2026-12-16T11:00:00.000Z');
+    repos.players.linkOsuAccount(a.id, {
+      osuUserId: 1,
+      username: 'a',
+      countryCode: null,
+      rank: 450,
+      pp: null,
+      avatarUrl: null,
+    });
+
+    expect(repos.participants.listForSeeding(GUILD_A, tId)).toEqual([
+      { playerId: a.id, osuRank: 450, osuRankAtJoin: 500, joinedAt: '2026-12-16T10:00:00.000Z' },
+      { playerId: b.id, osuRank: null, osuRankAtJoin: 300, joinedAt: '2026-12-16T11:00:00.000Z' },
+    ]);
+    expect(repos.participants.listForSeeding(GUILD_B, tId)).toEqual([]);
+  });
+
+  it('listTournamentsOfPlayer: yalnızca istenen durumlar ve kendi sunucusu', () => {
+    const p = player(1);
+    const t1 = tournament();
+    const t2 = repos.tournaments.create(GUILD_A, {
+      name: 'İkinci',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    repos.participants.add(GUILD_A, t1, p.id, null, NOW);
+    repos.participants.add(GUILD_A, t2, p.id, null, NOW);
+    repos.tournaments.transitionStatus(GUILD_A, t2, 'kayit_acik', 'devam_ediyor', NOW);
+
+    expect(
+      repos.participants.listTournamentsOfPlayer(GUILD_A, p.id, ['kayit_acik', 'kayit_kapali']),
+    ).toEqual([{ id: t1, name: 'Kupa', status: 'kayit_acik' }]);
+    expect(repos.participants.listTournamentsOfPlayer(GUILD_B, p.id, ['kayit_acik'])).toEqual([]);
+  });
+});

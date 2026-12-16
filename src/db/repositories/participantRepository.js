@@ -1,0 +1,200 @@
+/**
+ * tournament_participants tablosu. Bu tabloda guild_id yoktur; sunucu sınırı her sorguda
+ * tournaments tablosuyla birleştirilerek (tournaments.guild_id) uygulanır.
+ */
+import { normalizePage } from '../pagination.js';
+
+/**
+ * Katılım denemesinin sonucu:
+ * - `eklendi`
+ * - `zaten_kayitli`: oyuncu bu turnuvada zaten var
+ * - `kontenjan_dolu`
+ * - `kayit_kapali`: turnuva kayıt kabul etmiyor
+ * - `turnuva_yok`: turnuva bu sunucuda yok
+ * @typedef {'eklendi' | 'zaten_kayitli' | 'kontenjan_dolu' | 'kayit_kapali' | 'turnuva_yok'} JoinResult
+ */
+
+/**
+ * @typedef {object} ParticipantRow
+ * @property {number} playerId
+ * @property {string} discordId
+ * @property {string | null} osuUsername
+ * @property {string | null} osuCountryCode
+ * @property {number | null} seed
+ * @property {number | null} osuRankAtJoin
+ * @property {string} joinedAt
+ */
+
+/** Ayrılmaya izin verilen durumlar: turnuva başlamadan önce. */
+const LEAVABLE_STATUSES = ['kayit_acik', 'kayit_kapali'];
+
+/**
+ * @param {import('better-sqlite3').Database} db
+ */
+export function createParticipantRepository(db) {
+  const selectTournamentForJoin = db.prepare(`
+    SELECT t.status, t.max_participants AS maxParticipants,
+           (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS count,
+           EXISTS (SELECT 1 FROM tournament_participants p
+                    WHERE p.tournament_id = t.id AND p.player_id = @playerId) AS alreadyJoined
+      FROM tournaments t
+     WHERE t.guild_id = @guildId AND t.id = @tournamentId`);
+  const insert = db.prepare(`
+    INSERT INTO tournament_participants (tournament_id, player_id, osu_rank_at_join, joined_at)
+    VALUES (@tournamentId, @playerId, @osuRankAtJoin, @now)`);
+  const deleteParticipant = db.prepare(`
+    DELETE FROM tournament_participants
+     WHERE tournament_id = @tournamentId AND player_id = @playerId
+       AND tournament_id IN (
+         SELECT id FROM tournaments
+          WHERE id = @tournamentId AND guild_id = @guildId
+            AND status IN (SELECT value FROM json_each(@leavable)))`);
+  const selectCount = db.prepare(`
+    SELECT COUNT(*) AS n
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE t.guild_id = ? AND p.tournament_id = ?`);
+  const selectIsParticipant = db.prepare(`
+    SELECT 1
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE t.guild_id = ? AND p.tournament_id = ? AND p.player_id = ?`);
+  // Seribaşı atanmışsa ona göre, değilse katılırken alınan rank'a göre, en sonda katılma zamanı.
+  const selectPage = db.prepare(`
+    SELECT p.player_id        AS playerId,
+           pl.discord_id      AS discordId,
+           pl.osu_username    AS osuUsername,
+           pl.osu_country_code AS osuCountryCode,
+           p.seed,
+           p.osu_rank_at_join AS osuRankAtJoin,
+           p.joined_at        AS joinedAt
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+      JOIN players pl ON pl.id = p.player_id
+     WHERE t.guild_id = @guildId AND p.tournament_id = @tournamentId
+     ORDER BY p.seed ASC NULLS LAST, p.osu_rank_at_join ASC NULLS LAST, p.joined_at ASC, p.player_id ASC
+     LIMIT @limit OFFSET @offset`);
+  const selectForSeeding = db.prepare(`
+    SELECT p.player_id        AS playerId,
+           pl.osu_rank        AS osuRank,
+           p.osu_rank_at_join AS osuRankAtJoin,
+           p.joined_at        AS joinedAt
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+      JOIN players pl ON pl.id = p.player_id
+     WHERE t.guild_id = ? AND p.tournament_id = ?
+     ORDER BY p.joined_at ASC, p.player_id ASC`);
+  const selectTournamentsOfPlayer = db.prepare(`
+    SELECT t.id, t.name, t.status
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE t.guild_id = @guildId AND p.player_id = @playerId
+       AND t.status IN (SELECT value FROM json_each(@statuses))
+     ORDER BY t.created_at DESC, t.id DESC
+     LIMIT 25`);
+
+  // Kontrol ve ekleme tek transaction'da: arada başka bir katılım araya giremez,
+  // kontenjan aşılamaz.
+  const join = db.transaction(
+    /** @returns {JoinResult} */
+    ({ guildId, tournamentId, playerId, osuRankAtJoin, now }) => {
+      const t = selectTournamentForJoin.get({ guildId, tournamentId, playerId });
+      if (!t) return 'turnuva_yok';
+      if (t.alreadyJoined) return 'zaten_kayitli';
+      if (t.status !== 'kayit_acik') return 'kayit_kapali';
+      if (t.count >= t.maxParticipants) return 'kontenjan_dolu';
+      insert.run({ tournamentId, playerId, osuRankAtJoin, now });
+      return 'eklendi';
+    },
+  );
+
+  return {
+    /**
+     * Oyuncuyu turnuvaya ekler; turnuvanın sunucusu, durumu ve kontenjanı aynı anda kontrol edilir.
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @param {number} playerId
+     * @param {number | null} osuRankAtJoin Katılım anındaki osu! rank'ı
+     * @param {string} [now]
+     * @returns {JoinResult}
+     */
+    add(guildId, tournamentId, playerId, osuRankAtJoin, now = new Date().toISOString()) {
+      return join({ guildId, tournamentId, playerId, osuRankAtJoin, now });
+    },
+
+    /**
+     * Oyuncuyu turnuvadan çıkarır; yalnızca turnuva başlamadıysa.
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @param {number} playerId
+     * @returns {boolean} false: kayıtlı değil, turnuva başlamış/bitmiş veya bu sunucuda yok
+     */
+    remove(guildId, tournamentId, playerId) {
+      return (
+        deleteParticipant.run({
+          guildId,
+          tournamentId,
+          playerId,
+          leavable: JSON.stringify(LEAVABLE_STATUSES),
+        }).changes === 1
+      );
+    },
+
+    /**
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @returns {number}
+     */
+    count(guildId, tournamentId) {
+      return selectCount.get(guildId, tournamentId).n;
+    },
+
+    /**
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @param {number} playerId
+     * @returns {boolean}
+     */
+    isParticipant(guildId, tournamentId, playerId) {
+      return selectIsParticipant.get(guildId, tournamentId, playerId) !== undefined;
+    },
+
+    /**
+     * `/turnuva katilimcilar`: oyuncu bilgileriyle tek sorguda, sayfalı.
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @param {import('../pagination.js').PageOptions} [options]
+     * @returns {import('../pagination.js').Page<ParticipantRow>}
+     */
+    listPage(guildId, tournamentId, options) {
+      const { page, pageSize, limit, offset } = normalizePage(options);
+      const items = selectPage.all({ guildId, tournamentId, limit, offset });
+      return { items, total: selectCount.get(guildId, tournamentId).n, page, pageSize };
+    },
+
+    /**
+     * Turnuva başlarken seribaşı hesaplamak için tüm katılımcılar (güncel osu! rank'ı ile).
+     * @param {string} guildId
+     * @param {number} tournamentId
+     * @returns {{ playerId: number, osuRank: number | null, osuRankAtJoin: number | null, joinedAt: string }[]}
+     */
+    listForSeeding(guildId, tournamentId) {
+      return selectForSeeding.all(guildId, tournamentId);
+    },
+
+    /**
+     * Oyuncunun bu sunucuda kayıtlı olduğu turnuvalar (ör. `/turnuva ayril` otomatik tamamlaması).
+     * @param {string} guildId
+     * @param {number} playerId
+     * @param {import('./tournamentRepository.js').TournamentStatus[]} statuses
+     * @returns {{ id: number, name: string, status: string }[]}
+     */
+    listTournamentsOfPlayer(guildId, playerId, statuses) {
+      return selectTournamentsOfPlayer.all({
+        guildId,
+        playerId,
+        statuses: JSON.stringify(statuses),
+      });
+    },
+  };
+}

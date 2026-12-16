@@ -1,0 +1,1 @@
+CREATE TABLE atlanan (id INTEGER PRIMARY KEY);
