@@ -1,16 +1,16 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 2 (Proje Altyapısı) ✅ — öğrenci `/ping`'i test sunucusunda denedi
+**Tarih:** 16.12.2026 · **Devam eden faz:** 3 (Veritabanı) 🔄 · Dal: `claude/confident-volta-rehrjg` (Faz 2 dalının üzerine)
 
-## Tamamlananlar (Faz 2)
-- Node 26 LTS; `package.json` tam sürümler; `.npmrc` (`ignore-scripts=true`, better-sqlite3 hazır derlenmiş dosyayla çalışır)
-- ESLint + Prettier + `.gitattributes` (LF); `npm test` ile 26 birim testi
-- `src/config.js`, `src/lib/` (logger, embeds, constants, errors, commandLoader), `src/interactions/commandHandler.js`, `/ping`, `npm run deploy-commands`
-- Bot test sunucusunda çalışıyor; davet izinleri 19456 (Kanalları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir)
+## Tamamlananlar (Faz 3)
+- `src/db/connection.js` (WAL, foreign_keys, busy_timeout) · `src/db/migrate.js` (`schema_version`, dosya başına transaction)
+- `001_baslangic_semasi.sql`: `docs/veri-modeli.md` esas alındı (öğrenci onayı) → 9 tablo, STRICT, CHECK, indeksler; `max_participants` 2–64, ELO `player_ratings` tablosunda
+- 58 test geçiyor (`tests/db/`)
 
 ## Yarım kalanlar
-- `faz-2-altyapi-aq53dq` dalı `main`'e birleştirilecek (Pull Request), ardından `v0.1.0` etiketi
+- Faz 2 PR'ı (#1) henüz `main`'e birleşmedi
+- Bot açılışta veritabanını henüz açmıyor (`src/index.js` bağlantısı repository adımıyla birlikte eklenecek)
 
 ## Sıradaki adım
-- Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette, `main`'den yeni dal: `faz-3-veritabani`
-- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje OneDrive dışındaki bir klasörde
+- Repository katmanı (`src/db/repositories/`) — önce plan sunulacak; ardından transaction'lar, `npm run backup`, repository testleri
+- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor
