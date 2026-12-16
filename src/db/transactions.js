@@ -52,6 +52,13 @@
  */
 
 /**
+ * @typedef {object} LinkAccountInput
+ * @property {number} playerId
+ * @property {import('./repositories/playerRepository.js').OsuProfile} profile Doğrulanmış profil
+ * @property {string} [now]
+ */
+
+/**
  * Ağaç yapısını denetler: turlar 1..R, r. turda 2^(R−r) maç, sıralar 1..n, bay maçında tek oyuncu.
  * @param {BracketMatch[]} matches
  * @throws {Error}
@@ -335,8 +342,59 @@ export function createTransactions(db, repos) {
     return { ok: true, tournamentFinished, nextMatchId: match.nextMatchId };
   }
 
+  /**
+   * @param {LinkAccountInput} input
+   * @returns {SimpleResult}
+   */
+  function linkAccountTx({ playerId, profile, now = new Date().toISOString() }) {
+    const player = repos.players.findById(playerId);
+    if (!player) return { ok: false, reason: 'oyuncu_yok' };
+    if (player.osuUserId !== null) return { ok: false, reason: 'zaten_bagli' };
+    // Doğrulanan hesap, kodun üretildiği hesapla aynı olmalı (arada yeni kod alınmış olabilir).
+    if (player.verifyOsuUserId !== profile.osuUserId) {
+      return { ok: false, reason: 'dogrulama_degisti' };
+    }
+    if (!repos.players.linkOsuAccount(playerId, profile, now)) {
+      return { ok: false, reason: 'osu_hesabi_bagli' };
+    }
+    // Doğrulama kodu denetim kaydına YAZILMAZ.
+    repos.audit.log({
+      guildId: null,
+      actorId: player.discordId,
+      action: 'hesap_bagla',
+      targetType: 'player',
+      targetId: playerId,
+      details: { osuUserId: profile.osuUserId, osuUsername: profile.username },
+    });
+    return { ok: true };
+  }
+
+  /**
+   * @param {{ playerId: number }} input
+   * @returns {SimpleResult & { osuUsername?: string }}
+   */
+  function unlinkAccountTx({ playerId }) {
+    const player = repos.players.findById(playerId);
+    if (!player || player.osuUserId === null) return { ok: false, reason: 'bagli_degil' };
+    if (repos.participants.countOngoingTournamentsOfPlayer(playerId) > 0) {
+      return { ok: false, reason: 'devam_eden_turnuva' };
+    }
+    repos.players.unlinkOsuAccount(playerId);
+    repos.audit.log({
+      guildId: null,
+      actorId: player.discordId,
+      action: 'hesap_kaldir',
+      targetType: 'player',
+      targetId: playerId,
+      details: { osuUserId: player.osuUserId, osuUsername: player.osuUsername },
+    });
+    return { ok: true, osuUsername: player.osuUsername };
+  }
+
   const startTournament = db.transaction(startTournamentTx);
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
+  const linkAccount = db.transaction(linkAccountTx);
+  const unlinkAccount = db.transaction(unlinkAccountTx);
 
   return {
     /**
@@ -357,6 +415,28 @@ export function createTransactions(db, repos) {
      */
     confirmMatchResult(guildId, input) {
       return confirmMatchResult.immediate(guildId, input);
+    },
+
+    /**
+     * Doğrulanmış osu! hesabını bağlar ve denetim kaydı yazar (sunucudan bağımsız işlem).
+     * Başarısızlık nedenleri: `oyuncu_yok`, `zaten_bagli`, `dogrulama_degisti`,
+     * `osu_hesabi_bagli` (bu osu! hesabı başka bir Discord hesabına bağlı).
+     * @param {LinkAccountInput} input
+     * @returns {SimpleResult}
+     */
+    linkAccount(input) {
+      return linkAccount.immediate(input);
+    },
+
+    /**
+     * osu! bağlantısını kaldırır ve denetim kaydı yazar. ELO ve maç geçmişi korunur.
+     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz.
+     * Başarısızlık nedenleri: `bagli_degil`, `devam_eden_turnuva`.
+     * @param {{ playerId: number }} input
+     * @returns {SimpleResult & { osuUsername?: string }}
+     */
+    unlinkAccount(input) {
+      return unlinkAccount.immediate(input);
     },
   };
 }

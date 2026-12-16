@@ -1,4 +1,4 @@
-import { EmbedBuilder } from 'discord.js';
+import { EmbedBuilder, escapeMarkdown } from 'discord.js';
 import { APP_NAME, COLORS, EMOJI } from './constants.js';
 
 /** Tasarım kuralları ve Discord sınırları. */
@@ -28,9 +28,10 @@ export function truncate(text, max) {
  * @param {string} [options.description]
  * @param {{ name: string, value: string, inline?: boolean }[]} [options.fields]
  * @param {string} [options.tournamentName] Varsa altbilgi "Lumia • <ad>" olur
+ * @param {string | null} [options.thumbnail] Sağ üstteki küçük resim (ör. osu! avatarı)
  * @returns {EmbedBuilder}
  */
-export function createEmbed({ color, title, description, fields = [], tournamentName }) {
+export function createEmbed({ color, title, description, fields = [], tournamentName, thumbnail }) {
   if (fields.length > LIMITS.fields) {
     throw new Error(`Embed en fazla ${LIMITS.fields} alan içerebilir (${fields.length} verildi).`);
   }
@@ -43,6 +44,7 @@ export function createEmbed({ color, title, description, fields = [], tournament
     .setTimestamp();
 
   if (description) embed.setDescription(truncate(description, LIMITS.description));
+  if (thumbnail) embed.setThumbnail(thumbnail);
   if (fields.length > 0) embed.addFields(fields);
 
   if (embedLength(embed) > LIMITS.total) {
@@ -117,5 +119,123 @@ export function errorEmbed(what, next, extra = {}) {
     title: `${EMOJI.error} İşlem tamamlanamadı`,
     description: `${what}\n→ ${next}`,
     ...extra,
+  });
+}
+
+/**
+ * İki harfli ülke kodundan bayrak emojisi (ör. "TR" → 🇹🇷). Geçersizse boş metin.
+ * @param {string | null | undefined} countryCode
+ * @returns {string}
+ */
+export function countryFlag(countryCode) {
+  if (typeof countryCode !== 'string' || !/^[A-Za-z]{2}$/.test(countryCode)) return '';
+  return String.fromCodePoint(
+    ...[...countryCode.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
+  );
+}
+
+/**
+ * osu! profilinin bağlantılı adı ve bayrağı: "🇦🇺 [mrekk](https://osu.ppy.sh/users/7562902)".
+ * Ad Markdown'dan kaçışlanır.
+ * @param {{ osuUserId: number, username: string, countryCode?: string | null }} profile
+ * @returns {string}
+ */
+export function osuProfileLink({ osuUserId, username, countryCode }) {
+  const flag = countryFlag(countryCode);
+  const link = `[${escapeMarkdown(username)}](https://osu.ppy.sh/users/${osuUserId})`;
+  return flag ? `${flag} ${link}` : link;
+}
+
+/**
+ * Global rank metni: "#1.234" ya da rankı yoksa "Rank yok".
+ * @param {number | null | undefined} rank
+ * @returns {string}
+ */
+export function formatRank(rank) {
+  return Number.isInteger(rank) ? `#${rank.toLocaleString('tr-TR')}` : 'Rank yok';
+}
+
+/**
+ * /hesap bagla yanıtı: numaralı doğrulama adımları (osu! pembesi, avatar küçük resim).
+ * @param {object} options
+ * @param {import('../services/osuApi.js').OsuUserProfile} options.profile
+ * @param {string} options.code
+ * @param {Date} options.expiresAt
+ * @param {string} options.settingsUrl osu! profil ayarları adresi
+ */
+export function verificationEmbed({ profile, code, expiresAt, settingsUrl }) {
+  const unix = Math.floor(expiresAt.getTime() / 1000);
+  return createEmbed({
+    color: COLORS.osu,
+    title: `${EMOJI.player} osu! hesabını doğrula`,
+    description: [
+      `**1.** [osu! profil ayarlarını](${settingsUrl}) aç.`,
+      `**2.** **Konum (Location)** alanına bu kodu yaz ve kaydet:`,
+      `\`\`\`\n${code}\n\`\`\``,
+      `**3.** Aşağıdaki **${EMOJI.success} Doğrula** butonuna bas (veya \`/hesap dogrula\`).`,
+    ].join('\n'),
+    fields: [
+      { name: 'osu! hesabı', value: osuProfileLink(profile), inline: true },
+      { name: 'Kodun süresi', value: `<t:${unix}:R> dolar (10 dk)`, inline: true },
+    ],
+    thumbnail: profile.avatarUrl,
+  });
+}
+
+/**
+ * Hesap bağlandı mesajı.
+ * @param {import('../services/osuApi.js').OsuUserProfile} profile
+ */
+export function accountLinkedEmbed(profile) {
+  return createEmbed({
+    color: COLORS.success,
+    title: `${EMOJI.success} osu! hesabın bağlandı`,
+    description: [
+      `${osuProfileLink(profile)} · ${formatRank(profile.rank)}`,
+      '',
+      'Konum alanındaki kodu artık silebilirsin.',
+    ].join('\n'),
+    thumbnail: profile.avatarUrl,
+  });
+}
+
+/**
+ * Oyuncu profili (osu! pembesi): avatar küçük resim, bayrak + bağlantılı osu! adı,
+ * rank / pp / ELO / G-M satır içi alanlarda.
+ * @param {import('../services/profileService.js').ProfileView} view
+ */
+export function profileEmbed(view) {
+  const { rating } = view;
+  const pp = Number.isFinite(view.pp)
+    ? `${Math.round(view.pp).toLocaleString('tr-TR')} pp`
+    : 'Bilinmiyor';
+  const elo = rating.rank === null ? `${rating.elo}` : `${rating.elo} (sunucuda #${rating.rank})`;
+  const record =
+    rating.matchesPlayed === 0
+      ? 'Henüz maç yok'
+      : `${rating.wins} G / ${rating.losses} M · %${Math.round((rating.wins / rating.matchesPlayed) * 100)}`;
+
+  const lines = [`${osuProfileLink(view)} · <@${view.discordId}>`];
+  if (view.stale) {
+    const synced = view.syncedAt ? Math.floor(Date.parse(view.syncedAt) / 1000) : null;
+    lines.push(
+      '',
+      `${EMOJI.warning} osu! şu an yanıt vermiyor; osu! bilgileri güncel olmayabilir` +
+        (synced ? ` (son güncelleme <t:${synced}:R>).` : '.'),
+    );
+  }
+
+  return createEmbed({
+    color: COLORS.osu,
+    title: `${EMOJI.player} ${view.username}`,
+    description: lines.join('\n'),
+    // Masaüstünde tek satırda 3 sütun; mobilde alt alta. Boş "hizalama" alanı kullanılmaz.
+    fields: [
+      { name: '🌍 Global rank', value: formatRank(view.osuRank), inline: true },
+      { name: '🎯 Performans', value: pp, inline: true },
+      { name: `${EMOJI.elo} Sunucu ELO'su`, value: elo, inline: true },
+      { name: `${EMOJI.match} Galibiyet / Mağlubiyet`, value: record },
+    ],
+    thumbnail: view.avatarUrl,
   });
 }

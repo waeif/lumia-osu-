@@ -26,3 +26,6 @@ export const EMOJI = Object.freeze({
 
 /** Embed altbilgisindeki uygulama adı. */
 export const APP_NAME = 'Lumia';
+
+/** Onay butonlarının geçerlilik süresi (geri alınamaz işlemler). */
+export const CONFIRM_TIMEOUT_MS = 5 * 60_000;
