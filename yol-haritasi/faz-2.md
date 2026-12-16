@@ -7,7 +7,7 @@
 
 - [x] GitHub deposunu oluştur, `.gitignore` ve `.env.example` ekle
 - [x] `npm init`, `"type": "module"`, TEKNOLOJILER.md'deki sürümleri **tam sürüm** olarak yükle
-- [ ] ESLint + Prettier ayarları, `npm run lint` / `npm run format` betikleri
+- [x] ESLint + Prettier ayarları, `npm run lint` / `npm run format` betikleri
 - [ ] Discord Developer Portal'da uygulama ve bot oluştur; yalnızca gereken izinleri ve intent'leri aç (`Guilds`)
 - [ ] `src/index.js`: istemciyi başlat, `node --env-file=.env` ile çalıştır
 - [ ] Ortam değişkeni doğrulayıcı: eksik değişken varsa bot açılmadan anlaşılır hata ver
