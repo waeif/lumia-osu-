@@ -395,3 +395,114 @@ describe('confirmMatchResult', () => {
     ).toEqual({ ok: false, reason: 'mac_sonuclanmamis' });
   });
 });
+
+describe('linkAccount', () => {
+  const PROFILE = {
+    osuUserId: 7562902,
+    username: 'mrekk',
+    countryCode: 'AU',
+    rank: 1,
+    pp: 30000,
+    avatarUrl: null,
+  };
+
+  /** Doğrulama kodu almış, henüz bağlanmamış oyuncu. */
+  function pendingPlayer(discordId = '300000000000000001', osuUserId = PROFILE.osuUserId) {
+    const p = repos.players.getOrCreate(discordId);
+    repos.players.setVerification(p.id, { code: 'LUMIA-ABC234', osuUserId, expiresAt: T1 });
+    return p;
+  }
+  const auditRows = () =>
+    t.db.prepare('SELECT guild_id, actor_discord_id, action, details FROM audit_log').all();
+
+  it('hesabı bağlar, doğrulamayı temizler ve kodsuz denetim kaydı yazar', () => {
+    const p = pendingPlayer();
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE, now: T0 })).toEqual({
+      ok: true,
+    });
+
+    const linked = repos.players.findById(p.id);
+    expect(linked).toMatchObject({ osuUserId: 7562902, osuUsername: 'mrekk', verifyCode: null });
+    const [row] = auditRows();
+    expect(row).toMatchObject({
+      guild_id: null,
+      actor_discord_id: p.discordId,
+      action: 'hesap_bagla',
+    });
+    expect(row.details).not.toContain('LUMIA-');
+  });
+
+  it('osu! hesabı başka Discord hesabına bağlıysa reddeder, hiçbir şey yazmaz', () => {
+    const first = pendingPlayer('300000000000000001');
+    repos.transactions.linkAccount({ playerId: first.id, profile: PROFILE });
+    const second = pendingPlayer('300000000000000002');
+
+    expect(repos.transactions.linkAccount({ playerId: second.id, profile: PROFILE })).toEqual({
+      ok: false,
+      reason: 'osu_hesabi_bagli',
+    });
+    expect(repos.players.findById(second.id).osuUserId).toBeNull();
+    expect(auditRows()).toHaveLength(1);
+  });
+
+  it('kod başka bir osu! hesabı için üretildiyse reddeder', () => {
+    const p = pendingPlayer('300000000000000001', 999);
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE })).toEqual({
+      ok: false,
+      reason: 'dogrulama_degisti',
+    });
+  });
+
+  it('zaten bağlı oyuncuyu ve olmayan oyuncuyu reddeder', () => {
+    const p = pendingPlayer();
+    repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE });
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE }).reason).toBe(
+      'zaten_bagli',
+    );
+    expect(repos.transactions.linkAccount({ playerId: 9999, profile: PROFILE }).reason).toBe(
+      'oyuncu_yok',
+    );
+  });
+});
+
+describe('unlinkAccount', () => {
+  const auditActions = () =>
+    t.db
+      .prepare('SELECT action FROM audit_log')
+      .all()
+      .map((r) => r.action);
+
+  it('bağlantıyı kaldırır, ELO geçmişini korur, denetim kaydı yazar', () => {
+    const p = linkedPlayer(t, 1);
+    expect(repos.transactions.unlinkAccount({ playerId: p.id })).toEqual({
+      ok: true,
+      osuUsername: 'oyuncu1',
+    });
+    expect(repos.players.findById(p.id).osuUserId).toBeNull();
+    expect(auditActions()).toEqual(['hesap_kaldir']);
+  });
+
+  it('bağlı değilse veya oyuncu yoksa reddeder', () => {
+    const p = repos.players.getOrCreate('300000000000000001');
+    expect(repos.transactions.unlinkAccount({ playerId: p.id }).reason).toBe('bagli_degil');
+    expect(repos.transactions.unlinkAccount({ playerId: 9999 }).reason).toBe('bagli_degil');
+    expect(auditActions()).toEqual([]);
+  });
+
+  it('devam eden turnuvadaki oyuncuyu engeller', () => {
+    const { tournamentId, players } = openTournament(2);
+    repos.tournaments.transitionStatus(GUILD_A, tournamentId, 'kayit_acik', 'devam_ediyor');
+
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id })).toEqual({
+      ok: false,
+      reason: 'devam_eden_turnuva',
+    });
+    expect(repos.players.findById(players[0].id).osuUserId).not.toBeNull();
+    expect(repos.participants.countOngoingTournamentsOfPlayer(players[0].id)).toBe(1);
+  });
+
+  it('kaydı açık veya tamamlanmış turnuva engel değildir', () => {
+    const { players } = openTournament(2);
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id }).ok).toBe(true);
+  });
+});

@@ -21,12 +21,13 @@ describe('logger', () => {
         token: 'gizli-1',
         config: { discordToken: 'gizli-2', osuClientSecret: 'gizli-3' },
         headers: { authorization: 'Bearer gizli-4' },
+        osu: { access_token: 'gizli-5', client_secret: 'gizli-6' },
         userId: '123',
       },
       'deneme',
     );
     const output = lines.join('');
-    for (const secret of ['gizli-1', 'gizli-2', 'gizli-3', 'gizli-4']) {
+    for (const secret of ['gizli-1', 'gizli-2', 'gizli-3', 'gizli-4', 'gizli-5', 'gizli-6']) {
       expect(output).not.toContain(secret);
     }
     expect(output).toContain('[GİZLİ]');

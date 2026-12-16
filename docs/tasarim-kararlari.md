@@ -22,6 +22,8 @@
 
 **Risk:** osu! API'nin `client_credentials` ile `location` alanını döndürdüğü Faz 4'ün ilk görevinde tek bir istekle doğrulanmalı. Dönmezse yedek: `interests` alanı (aynı akış, farklı alan).
 
+**Sonuç (Faz 4, 16.12.2026):** Gerçek osu! API ile denendi; `location` alanı `client_credentials` ile geliyor ve doğrulama çalışıyor. Kod yedek olarak `interests` alanına da bakar.
+
 ## 2. ELO Kuralları
 
 | Kural | Değer |

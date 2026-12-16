@@ -93,6 +93,12 @@ export function createParticipantRepository(db) {
      ORDER BY t.created_at DESC, t.id DESC
      LIMIT 25`);
 
+  const selectOngoingCountOfPlayer = db.prepare(`
+    SELECT COUNT(*) AS count
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE p.player_id = ? AND t.status = 'devam_ediyor'`);
+
   // Kontrol ve ekleme tek transaction'da: arada başka bir katılım araya giremez,
   // kontenjan aşılamaz.
   const join = db.transaction(
@@ -195,6 +201,17 @@ export function createParticipantRepository(db) {
         playerId,
         statuses: JSON.stringify(statuses),
       });
+    },
+
+    /**
+     * Oyuncunun TÜM sunuculardaki devam eden turnuva sayısı (osu! hesabı sunucudan bağımsız
+     * olduğu için hesap kaldırma kontrolünde kullanılır). Yalnızca sayı döner: başka sunucunun
+     * turnuva bilgisi (ad, kimlik) dışarı çıkmaz.
+     * @param {number} playerId
+     * @returns {number}
+     */
+    countOngoingTournamentsOfPlayer(playerId) {
+      return selectOngoingCountOfPlayer.get(playerId).count;
     },
   };
 }

@@ -16,6 +16,10 @@ describe('loadCommands', () => {
     );
   });
 
+  it('buttons fonksiyonlardan oluşmuyorsa reddeder', async () => {
+    await expect(loadCommands(fixture('commands-bad-buttons'))).rejects.toThrow('a.js: "buttons"');
+  });
+
   it('aynı adlı iki komutu reddeder', async () => {
     await expect(loadCommands(fixture('commands-duplicate'))).rejects.toThrow('/ayni');
   });
