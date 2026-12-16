@@ -8,6 +8,8 @@ const SECRET_KEYS = [
   'token',
   'discordToken',
   'accessToken',
+  'access_token',
+  'client_secret',
   'clientSecret',
   'osuClientSecret',
   'password',
