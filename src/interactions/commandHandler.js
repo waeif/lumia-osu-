@@ -39,22 +39,34 @@ export async function handleCommand(interaction, commands, ctx, logger = default
   try {
     await command.execute(interaction, ctx);
   } catch (error) {
-    if (error instanceof UserError) {
-      await sendError(interaction, errorEmbed(error.what, error.next), logger);
-      return;
-    }
-    logger.error({ ...context, err: error }, 'Komut çalışırken hata oluştu');
-    await sendError(interaction, errorEmbed(GENERIC_ERROR.what, GENERIC_ERROR.next), logger);
+    await reportError(interaction, error, context, logger);
   }
 }
 
 /**
+ * Komut veya buton işleyicisinden çıkan hatayı kullanıcıya bildirir:
+ * UserError metni olduğu gibi; diğerleri günlüğe yazılır, kullanıcı genel mesaj görür.
+ * @param {import('discord.js').RepliableInteraction} interaction
+ * @param {unknown} error
+ * @param {Record<string, unknown>} context Günlük için (komut, kullanıcı, sunucu)
+ * @param {import('pino').Logger} logger
+ */
+export async function reportError(interaction, error, context, logger) {
+  if (error instanceof UserError) {
+    await sendError(interaction, errorEmbed(error.what, error.next), logger);
+    return;
+  }
+  logger.error({ ...context, err: error }, 'Komut çalışırken hata oluştu');
+  await sendError(interaction, errorEmbed(GENERIC_ERROR.what, GENERIC_ERROR.next), logger);
+}
+
+/**
  * Hata embed'ini etkileşimin durumuna uygun yolla gönderir.
- * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('discord.js').RepliableInteraction} interaction
  * @param {import('discord.js').EmbedBuilder} embed
  * @param {import('pino').Logger} logger
  */
-async function sendError(interaction, embed, logger) {
+export async function sendError(interaction, embed, logger) {
   const allowedMentions = { parse: [] };
   try {
     if (interaction.deferred && !interaction.replied) {
@@ -72,7 +84,7 @@ async function sendError(interaction, embed, logger) {
   } catch (replyError) {
     // Ör. etkileşimin süresi dolmuş olabilir; yapılacak başka bir şey yok, yalnızca günlüğe yaz.
     logger.error(
-      { err: replyError, command: interaction.commandName },
+      { err: replyError, command: interaction.commandName ?? interaction.customId },
       'Hata yanıtı gönderilemedi',
     );
   }
