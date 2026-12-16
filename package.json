@@ -20,5 +20,11 @@
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "vitest": "5.1.2"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   }
 }
