@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { COLORS } from '../../src/lib/constants.js';
 import {
+  accountLinkedEmbed,
+  countryFlag,
   createEmbed,
   errorEmbed,
   infoEmbed,
+  formatRank,
   LIMITS,
+  osuProfileLink,
   successEmbed,
   truncate,
+  verificationEmbed,
   warningEmbed,
 } from '../../src/lib/embeds.js';
 
@@ -47,5 +52,54 @@ describe('embeds', () => {
   it('toplam 6000 karakteri aşınca hata verir', () => {
     const fields = Array.from({ length: 10 }, () => ({ name: 'a', value: 'x'.repeat(1000) }));
     expect(() => createEmbed({ color: COLORS.info, title: 'a', fields })).toThrow();
+  });
+});
+
+describe('osu! embed yardımcıları', () => {
+  const PROFILE = {
+    osuUserId: 7562902,
+    username: 'mr_ekk*',
+    countryCode: 'AU',
+    rank: 1234,
+    pp: 1,
+    avatarUrl: 'https://a.ppy.sh/7562902',
+    location: null,
+    interests: null,
+  };
+
+  it('ülke kodunu bayrağa çevirir, geçersizde boş döner', () => {
+    expect(countryFlag('tr')).toBe('🇹🇷');
+    expect(countryFlag('AU')).toBe('🇦🇺');
+    expect(countryFlag(null)).toBe('');
+    expect(countryFlag('TUR')).toBe('');
+  });
+
+  it('profil bağlantısında adı Markdown kaçışlar', () => {
+    expect(osuProfileLink(PROFILE)).toBe('🇦🇺 [mr\\_ekk\\*](https://osu.ppy.sh/users/7562902)');
+  });
+
+  it('rankı Türkçe biçimde yazar, yoksa yazıyla belirtir', () => {
+    expect(formatRank(1234)).toBe('#1.234');
+    expect(formatRank(null)).toBe('Rank yok');
+  });
+
+  it("doğrulama embed'i osu! pembesi, avatarlı, kodlu ve numaralı", () => {
+    const embed = verificationEmbed({
+      profile: PROFILE,
+      code: 'LUMIA-ABC234',
+      expiresAt: new Date('2026-12-16T10:10:00.000Z'),
+      settingsUrl: 'https://osu.ppy.sh/home/account/edit',
+    }).data;
+    expect(embed.color).toBe(COLORS.osu);
+    expect(embed.thumbnail.url).toBe(PROFILE.avatarUrl);
+    expect(embed.description).toContain('LUMIA-ABC234');
+    expect(embed.description).toMatch(/\*\*1\.\*\*[\s\S]*\*\*2\.\*\*[\s\S]*\*\*3\.\*\*/);
+    expect(embed.fields[1].value).toContain(`<t:${Date.parse('2026-12-16T10:10:00Z') / 1000}:R>`);
+  });
+
+  it("bağlandı embed'i başarı renginde", () => {
+    const embed = accountLinkedEmbed(PROFILE).data;
+    expect(embed.color).toBe(COLORS.success);
+    expect(embed.description).toContain('#1.234');
   });
 });
