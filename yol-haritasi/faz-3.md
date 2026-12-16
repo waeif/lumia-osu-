@@ -6,7 +6,7 @@
 ## Görevler (TODO)
 
 - [x] `db/connection.js`: better-sqlite3 bağlantısı, `journal_mode = WAL`, `foreign_keys = ON`
-- [ ] Basit migration sistemi: `db/migrations/001_*.sql` … sırayla çalışır, `schema_version` tablosunda takip
+- [x] Basit migration sistemi: `db/migrations/001_*.sql` … sırayla çalışır, `schema_version` tablosunda takip
 - [ ] Tablolar:
   - [ ] `players` (discord_id UNIQUE, osu_id UNIQUE, osu_username, country, rating, created_at)
   - [ ] `guild_settings` (guild_id, organizer_role_id, log_channel_id)
