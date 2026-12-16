@@ -7,8 +7,8 @@
 
 | Teknoloji | Sürüm | Gerekçe |
 |---|---|---|
-| Node.js | 24.x LTS ("Krypton") | Uzun süreli destek; yerleşik `fetch`, `--env-file`, `node --test` |
-| npm | Node 24 ile gelen | Paket yönetimi |
+| Node.js | 26.x LTS ("Lithium") | Uzun süreli destek; yerleşik `fetch`, `--env-file`, `node --test` |
+| npm | Node 26 ile gelen | Paket yönetimi |
 | JavaScript | ES2024, ES Modules (`"type": "module"`) | Proje önerisinde belirtilen dil |
 | Git + GitHub | — | Sürüm kontrolü |
 
@@ -40,7 +40,7 @@ ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + 
 | osu! API | v2 (`https://osu.ppy.sh/api/v2`), OAuth2 client credentials | Oyuncu profili, rank, pp, ülke | `OSU_CLIENT_ID`, `OSU_CLIENT_SECRET` |
 | SQLite | better-sqlite3 içindeki sürüm, WAL modu | Kalıcı veri | `DATABASE_PATH` (varsayılan `./data/lumia.db`) |
 
-`dotenv` paketi kullanılmaz; Node 24'ün yerleşik `node --env-file=.env` özelliği kullanılır.
+`dotenv` paketi kullanılmaz; Node 26'nın yerleşik `node --env-file=.env` özelliği kullanılır.
 
 ## Barındırma (Faz 10'da kesinleşecek)
 
