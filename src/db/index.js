@@ -1,0 +1,33 @@
+/**
+ * Veri katmanının giriş noktası: bağlantıyı açar, migration'ları uygular, repository'leri oluşturur.
+ * Uygulamanın geri kalanı veritabanına yalnızca buradan dönen `repos` üzerinden erişir.
+ */
+import { openDatabase } from './connection.js';
+import { migrate } from './migrate.js';
+import { createPlayerRepository } from './repositories/playerRepository.js';
+
+/**
+ * @param {import('better-sqlite3').Database} db
+ */
+export function createRepositories(db) {
+  return Object.freeze({
+    players: createPlayerRepository(db),
+  });
+}
+
+/** @typedef {ReturnType<typeof createRepositories>} Repositories */
+
+/**
+ * @param {string} path Veritabanı dosya yolu veya `:memory:`
+ * @returns {{ db: import('better-sqlite3').Database, repos: Repositories, applied: string[], close: () => void }}
+ */
+export function initDatabase(path) {
+  const db = openDatabase(path);
+  try {
+    const applied = migrate(db);
+    return { db, repos: createRepositories(db), applied, close: () => db.close() };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
