@@ -1,11 +1,11 @@
-# Faz 3 — Veritabanı ⬜
+# Faz 3 — Veritabanı 🔄
 
 **Hedef:** Bot yeniden başlasa da kaybolmayan, tutarlı ve güvenli bir SQLite veri katmanı.
 **Ön koşullar:** Faz 2.
 
 ## Görevler (TODO)
 
-- [ ] `db/connection.js`: better-sqlite3 bağlantısı, `journal_mode = WAL`, `foreign_keys = ON`
+- [x] `db/connection.js`: better-sqlite3 bağlantısı, `journal_mode = WAL`, `foreign_keys = ON`
 - [ ] Basit migration sistemi: `db/migrations/001_*.sql` … sırayla çalışır, `schema_version` tablosunda takip
 - [ ] Tablolar:
   - [ ] `players` (discord_id UNIQUE, osu_id UNIQUE, osu_username, country, rating, created_at)
