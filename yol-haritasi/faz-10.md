@@ -6,7 +6,7 @@
 ## Görevler (TODO)
 
 - [ ] Barındırma ortamına karar ver (TEKNOLOJILER.md'deki seçenekler; kalıcı disk şart, maliyet notu)
-- [ ] Sunucuya Node.js 24 LTS kur, depoyu çek, `npm ci --omit=dev`
+- [ ] Sunucuya Node.js 26 LTS kur, depoyu çek, `npm ci --omit=dev`
 - [ ] `.env` dosyasını sunucuda oluştur (izin: yalnızca sahibi okuyabilir, `chmod 600`)
 - [ ] pm2 ile başlat, çökmede otomatik yeniden başlatma, sunucu açılışında otomatik başlama
 - [ ] Günlük otomatik veritabanı yedeği (cron + `npm run backup`), son 7 yedek saklanır

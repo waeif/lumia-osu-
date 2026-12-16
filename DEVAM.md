@@ -1,13 +1,16 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 15.12.2026 · **Son biten faz:** 1 (Analiz ve Tasarım) ✅ — öğrenci onayladı
+**Tarih:** 16.12.2026 · **Son biten faz:** 2 (Proje Altyapısı) ✅ — öğrenci `/ping`'i test sunucusunda denedi
 
-## Tamamlananlar
-- `docs/senaryolar.md`, `docs/komutlar.md`, `docs/veri-modeli.md`, `docs/yetki-matrisi.md`, `docs/tasarim-kararlari.md`
-- Onaylanan kararlar: `player_ratings` tablosu (sunucu bazlı ELO) · ELO başlangıç 1000, K = 32, taban 100 · doğrulama profil "konum" alanı (yedek: `interests`) · `/yardim` komutu eklendi
+## Tamamlananlar (Faz 2)
+- Node 26 LTS; `package.json` tam sürümler; `.npmrc` (`ignore-scripts=true`, better-sqlite3 hazır derlenmiş dosyayla çalışır)
+- ESLint + Prettier + `.gitattributes` (LF); `npm test` ile 26 birim testi
+- `src/config.js`, `src/lib/` (logger, embeds, constants, errors, commandLoader), `src/interactions/commandHandler.js`, `/ping`, `npm run deploy-commands`
+- Bot test sunucusunda çalışıyor; davet izinleri 19456 (Kanalları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir)
 
 ## Yarım kalanlar
-- Faz 1 kabul kriteri: belgelerin GitHub'a push edilmesi (`[Faz 1] Analiz ve tasarım belgeleri eklendi`)
+- `faz-2-altyapi-aq53dq` dalı `main`'e birleştirilecek (Pull Request), ardından `v0.1.0` etiketi
 
 ## Sıradaki adım
-- Faz 2 — Proje altyapısı (`faz-2-altyapi` dalı): package.json (tam sürümler), ESLint/Prettier, config doğrulayıcı, pino logger, komut yükleyici, merkezi hata yakalama, `/ping`, `lib/embeds.js`
+- Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette, `main`'den yeni dal: `faz-3-veritabani`
+- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje OneDrive dışındaki bir klasörde

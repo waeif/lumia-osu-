@@ -7,8 +7,8 @@
 
 | Teknoloji | Sürüm | Gerekçe |
 |---|---|---|
-| Node.js | 24.x LTS ("Krypton") | Uzun süreli destek; yerleşik `fetch`, `--env-file`, `node --test` |
-| npm | Node 24 ile gelen | Paket yönetimi |
+| Node.js | 26.x LTS ("Lithium") | Uzun süreli destek; yerleşik `fetch`, `--env-file`, `node --test` |
+| npm | Node 26 ile gelen | Paket yönetimi |
 | JavaScript | ES2024, ES Modules (`"type": "module"`) | Proje önerisinde belirtilen dil |
 | Git + GitHub | — | Sürüm kontrolü |
 
@@ -19,6 +19,8 @@
 | discord.js | 14.28.1 | Discord botu: slash komutları, embed, buton, seçim menüsü, modal |
 | better-sqlite3 | 13.2.0 | SQLite erişimi; senkron ve hızlı, transaction desteği (Node ≥ 22 ister) |
 | pino | 10.4.0 | Yapılandırılmış hata ve işlem günlükleri |
+
+Projedeki `.npmrc` dosyası `ignore-scripts=true` içerir: paketlerin kurulum betikleri çalışmaz (güvenlik). better-sqlite3 Windows, Linux ve macOS için hazır derlenmiş dosyalarla gelir, bu yüzden Visual Studio veya derleyici gerekmez.
 
 ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + küçük bir veri erişim katmanı (repository) yeterlidir. Bu, kurulumu ve hata ayıklamayı basit tutar.
 
@@ -40,7 +42,7 @@ ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + 
 | osu! API | v2 (`https://osu.ppy.sh/api/v2`), OAuth2 client credentials | Oyuncu profili, rank, pp, ülke | `OSU_CLIENT_ID`, `OSU_CLIENT_SECRET` |
 | SQLite | better-sqlite3 içindeki sürüm, WAL modu | Kalıcı veri | `DATABASE_PATH` (varsayılan `./data/lumia.db`) |
 
-`dotenv` paketi kullanılmaz; Node 24'ün yerleşik `node --env-file=.env` özelliği kullanılır.
+`dotenv` paketi kullanılmaz; Node 26'nın yerleşik `node --env-file=.env` özelliği kullanılır.
 
 ## Barındırma (Faz 10'da kesinleşecek)
 
