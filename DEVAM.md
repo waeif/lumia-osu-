@@ -3,16 +3,16 @@
 **Tarih:** 16.12.2026 · **Faz 4 (osu! API ve hesap bağlama)** 🔄 · Dal: `claude/fervent-wright-s37wri`
 
 ## Tamamlananlar (Faz 4)
-- `OSU_CLIENT_ID` / `OSU_CLIENT_SECRET` artık zorunlu; eksikse bot açılmadan anlaşılır hata verir
-- `src/services/osuApi.js`: `createOsuApi({ clientId, clientSecret })` → `getUser(adVeyaId, { fresh })`
-  - token bellekte, süresi dolmadan 60 sn önce yenilenir; eşzamanlı istekler tek token isteğini paylaşır
-  - 5 sn zaman aşımı; `OsuApiError.kind`: `not_found` / `rate_limited` (Retry-After boyunca API'ye gidilmez) / `unavailable` / `auth`
-  - profil 5 dk önbellekte (ad büyük/küçük harf duyarsız + ID); doğrulamada `fresh: true` kullanılmalı
-- 25 yeni test (sahte fetch), toplam 181 test geçiyor
+- `services/osuApi.js`: token önbelleği, `getUser`, 5 sn zaman aşımı, 429/404/5xx ayrımı, 5 dk profil önbelleği
+- `services/accountService.js`: `LUMIA-XXXXXX` kodu (10 dk), 5 deneme, 10 sn bekleme (bellekte), Konum/İlgi alanı kontrolü
+- `services/osuErrors.js`: osu! hataları → Türkçe "ne oldu + ne yapmalısın"
+- `transactions.linkAccount`: bağlama + `audit_log` tek transaction (kod denetim kaydına yazılmaz)
+- `/hesap bagla`, `/hesap dogrula`, ✅ Doğrula butonu; `interactions/buttonHandler.js` (customId `komut:eylem[:id]`)
+- 224 test geçiyor
 
 ## Yarım kalanlar
-- Öğrenci: osu.ppy.sh → Ayarlar → OAuth uygulaması oluştur, değerleri `.env`'e yaz (faz-4 ilk madde)
-- Öğrenci: gerçek API ile bir kez dene — `location` alanı client credentials ile geliyor mu (tasarim-kararlari §1 riski)
+- Öğrenci: osu! OAuth uygulaması + `.env`; `npm run deploy-commands`; test sunucusunda bağla→doğrula akışını dene
+- Kabul kriterleri gerçek osu! API ve Discord ile denenince işaretlenecek (`location` alanı geliyor mu?)
 
 ## Sıradaki adım
-- `/hesap bagla` + `/hesap dogrula` (plan onayı bekleniyor), sonra `/hesap kaldir`, `/profil`
+- `/hesap kaldir` (onay butonu, devam eden turnuva varsa engelle), sonra `/profil`
