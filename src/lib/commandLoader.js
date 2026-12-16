@@ -1,0 +1,43 @@
+import { readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+/** Varsayılan komut klasörü: src/commands */
+export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.url));
+
+/**
+ * @typedef {object} Command
+ * @property {import('discord.js').SlashCommandBuilder} data Komutun Discord tanımı
+ * @property {(interaction: import('discord.js').ChatInputCommandInteraction) => Promise<void>} execute
+ */
+
+/**
+ * Klasördeki her .js dosyasını bir slash komutu olarak yükler. Başlangıçta yalnızca bir kez çağrılır.
+ * Her dosya `data` ve `execute` dışa aktarmalıdır; eksikse veya aynı adlı iki komut varsa
+ * bot açılmadan hata verir.
+ * @param {string} [dir]
+ * @returns {Promise<Map<string, Command>>} komut adı → komut
+ */
+export async function loadCommands(dir = COMMANDS_DIR) {
+  const files = (await readdir(dir)).filter((file) => file.endsWith('.js')).sort();
+  const commands = new Map();
+
+  for (const file of files) {
+    const module = await import(pathToFileURL(path.join(dir, file)).href);
+    const { data, execute } = module;
+
+    if (typeof data?.name !== 'string' || typeof data.toJSON !== 'function') {
+      throw new Error(`${file}: "data" (SlashCommandBuilder) dışa aktarılmalı.`);
+    }
+    if (typeof execute !== 'function') {
+      throw new Error(`${file}: "execute" fonksiyonu dışa aktarılmalı.`);
+    }
+    if (commands.has(data.name)) {
+      throw new Error(`${file}: "/${data.name}" adlı komut zaten başka bir dosyada var.`);
+    }
+
+    commands.set(data.name, { data, execute });
+  }
+
+  return commands;
+}

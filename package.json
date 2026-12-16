@@ -25,6 +25,10 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "start": "node --env-file=.env src/index.js",
+    "deploy-commands": "node --env-file=.env src/deploy-commands.js",
+    "deploy-commands:global": "node --env-file=.env src/deploy-commands.js --global",
+    "test": "vitest run"
   }
 }
