@@ -13,4 +13,4 @@
 
 ## Sıradaki adım
 - Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette, `main`'den yeni dal: `faz-3-veritabani`
-- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje `C:\Users\apopa\projeler\lumia-osu-`
+- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje OneDrive dışındaki bir klasörde
