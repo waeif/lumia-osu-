@@ -13,7 +13,7 @@
 - [x] `/hesap bagla <osu_kullanici_adi>`: rastgele doğrulama kodu üret, 10 dk geçerli
 - [x] `/hesap dogrula`: osu! profilinde kod var mı kontrol et → varsa `players` tablosuna kaydet
 - [x] Aynı osu! hesabı başka bir Discord kullanıcısına bağlıysa reddet
-- [ ] `/hesap kaldir`: onay butonu ile bağlantıyı kaldır (devam eden turnuva varsa engelle)
+- [x] `/hesap kaldir`: onay butonu ile bağlantıyı kaldır (devam eden turnuva varsa engelle)
 - [ ] `/profil [kullanici]`: osu! bilgileri + bot içi ELO + kazanma/kaybetme sayısı
 - [x] osu! API servisi için testler (sahte/mock yanıtlarla)
 

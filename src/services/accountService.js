@@ -96,6 +96,16 @@ export function createAccountService({ repos, osuApi, now = Date.now, randomInt 
       'Bu osu! hesabı başka bir Discord hesabına bağlı.',
       'Hesap senin ise önce diğer Discord hesabından `/hesap kaldir` ile bağlantıyı kaldır.',
     );
+  const notLinked = () =>
+    new UserError(
+      'Bağlı bir osu! hesabın yok.',
+      'Hesap bağlamak için `/hesap bagla` komutunu kullan.',
+    );
+  const ongoingTournament = () =>
+    new UserError(
+      'Devam eden bir turnuvada oyuncu olduğun için osu! bağlantın kaldırılamaz.',
+      'Turnuvan bittikten sonra tekrar dene.',
+    );
   const noPendingCode = () =>
     new UserError(
       'Bekleyen bir doğrulama kodun yok.',
@@ -214,6 +224,37 @@ export function createAccountService({ repos, osuApi, now = Date.now, randomInt 
       }
       lastAttemptAt.delete(discordId);
       return { profile };
+    },
+
+    /**
+     * Kaldırma onayı göstermeden önceki kontrol (onayda yeniden kontrol edilir).
+     * @param {{ discordId: string }} input
+     * @returns {{ osuUsername: string }}
+     * @throws {UserError}
+     */
+    prepareUnlink({ discordId }) {
+      const player = repos.players.findByDiscordId(discordId);
+      if (!player || player.osuUserId === null) throw notLinked();
+      if (repos.participants.countOngoingTournamentsOfPlayer(player.id) > 0) {
+        throw ongoingTournament();
+      }
+      return { osuUsername: player.osuUsername };
+    },
+
+    /**
+     * osu! bağlantısını kaldırır (ELO ve maç geçmişi korunur).
+     * @param {{ discordId: string }} input
+     * @returns {{ osuUsername: string }}
+     * @throws {UserError}
+     */
+    unlink({ discordId }) {
+      const player = repos.players.findByDiscordId(discordId);
+      if (!player) throw notLinked();
+      const result = repos.transactions.unlinkAccount({ playerId: player.id });
+      if (!result.ok) {
+        throw result.reason === 'devam_eden_turnuva' ? ongoingTournament() : notLinked();
+      }
+      return { osuUsername: result.osuUsername };
     },
   };
 }

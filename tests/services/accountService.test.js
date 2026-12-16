@@ -252,3 +252,57 @@ describe('verifyLink', () => {
     expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
   });
 });
+
+describe('prepareUnlink / unlink', () => {
+  async function link() {
+    await startAndWriteCode();
+    await service.verifyLink({ discordId: ME });
+  }
+
+  it('bağlı hesabı kaldırır; sonra yeniden bağlanabilir', async () => {
+    await link();
+    expect(service.prepareUnlink({ discordId: ME })).toEqual({ osuUsername: 'mrekk' });
+    expect(service.unlink({ discordId: ME })).toEqual({ osuUsername: 'mrekk' });
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
+
+    clock += VERIFY_COOLDOWN_MS;
+    await link();
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('bağlı hesap yoksa /hesap bagla önerir', () => {
+    for (const fn of [service.prepareUnlink, service.unlink]) {
+      const error = (() => {
+        try {
+          fn({ discordId: ME });
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(error).toBeInstanceOf(UserError);
+      expect(error.next).toContain('/hesap bagla');
+    }
+  });
+
+  it('devam eden turnuvadaysa hem ön kontrolde hem onayda engeller', async () => {
+    await link();
+    const player = t.repos.players.findByDiscordId(ME);
+    const tournamentId = t.repos.tournaments.create('111111111111111111', {
+      name: 'Kupa',
+      maxParticipants: 4,
+      bestOf: 3,
+      createdBy: OTHER,
+    });
+    t.repos.participants.add('111111111111111111', tournamentId, player.id, 1);
+    t.repos.tournaments.transitionStatus(
+      '111111111111111111',
+      tournamentId,
+      'kayit_acik',
+      'devam_ediyor',
+    );
+
+    expect(() => service.prepareUnlink({ discordId: ME })).toThrow('Devam eden bir turnuvada');
+    expect(() => service.unlink({ discordId: ME })).toThrow('Devam eden bir turnuvada');
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+});
