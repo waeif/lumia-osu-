@@ -1,4 +1,4 @@
-# Faz 2 — Proje Altyapısı 🔄
+# Faz 2 — Proje Altyapısı ✅
 
 **Hedef:** Discord sunucusuna bağlanan, slash komutlarına yanıt veren ve hataları güvenli yakalayan iskelet bot.
 **Ön koşullar:** Faz 1.
@@ -8,7 +8,7 @@
 - [x] GitHub deposunu oluştur, `.gitignore` ve `.env.example` ekle
 - [x] `npm init`, `"type": "module"`, TEKNOLOJILER.md'deki sürümleri **tam sürüm** olarak yükle
 - [x] ESLint + Prettier ayarları, `npm run lint` / `npm run format` betikleri
-- [ ] Discord Developer Portal'da uygulama ve bot oluştur; yalnızca gereken izinleri ve intent'leri aç (`Guilds`)
+- [x] Discord Developer Portal'da uygulama ve bot oluştur; yalnızca gereken izinleri ve intent'leri aç (`Guilds`)
 - [x] `src/index.js`: istemciyi başlat, `node --env-file=.env` ile çalıştır
 - [x] Ortam değişkeni doğrulayıcı: eksik değişken varsa bot açılmadan anlaşılır hata ver
 - [x] Komut yükleyici: `src/commands/` klasöründeki dosyaları otomatik kaydet
@@ -17,7 +17,7 @@
 - [x] pino ile logger (`lib/logger.js`), gizli değerleri maskeleyen ayar
 - [x] İlk komut: `/ping` (gecikme süresini gösterir)
 - [x] Ortak embed oluşturucu (`lib/embeds.js`): `successEmbed()`, `errorEmbed()`, `infoEmbed()`, `warningEmbed()` (adlar `docs/tasarim-kararlari.md` ile aynı)
-- [ ] Test sunucusu oluştur ve botu davet et
+- [x] Test sunucusu oluştur ve botu davet et
 
 ## 4 İlke Kontrolü
 
@@ -28,6 +28,6 @@
 
 ## Kabul Kriterleri
 
-- [ ] Bot test sunucusunda çevrimiçi ve `/ping`'e yanıt veriyor *(başarı ölçütü: botun bağlanması ve yanıt vermesi)*
+- [x] Bot test sunucusunda çevrimiçi ve `/ping`'e yanıt veriyor *(başarı ölçütü: botun bağlanması ve yanıt vermesi)*
 - [x] Bir komut içinde bilerek hata atıldığında bot çökmüyor *(birim testiyle doğrulandı: `tests/interactions/commandHandler.test.js`)*
 - [x] Depo herkese açık, içinde hiçbir gizli anahtar yok
