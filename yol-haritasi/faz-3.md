@@ -21,7 +21,7 @@
 - [x] `CHECK` kısıtları: durum alanları yalnızca izinli değerler; `max_participants` 2–64
 - [ ] Repository katmanı (`db/repositories/*.js`): tüm sorgular hazır (prepared) ifadelerle
 - [x] Çok adımlı işlemler (`turnuvayı başlat`, `sonucu onayla`) `db.transaction()` içinde
-- [ ] Yedekleme betiği: `npm run backup` → `data/backups/lumia-YYYYMMDD.db`
+- [x] Yedekleme betiği: `npm run backup` → `data/backups/lumia-YYYYMMDD.db`
 - [ ] Repository testleri (geçici bellek içi veritabanı ile)
 
 ## 4 İlke Kontrolü
