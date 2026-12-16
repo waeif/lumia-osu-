@@ -1,9 +1,11 @@
 /**
- * Lumia giriş noktası: ortam değişkenlerini doğrular, komutları yükler, Discord'a bağlanır.
+ * Lumia giriş noktası: ortam değişkenlerini doğrular, veritabanını açar, komutları yükler,
+ * Discord'a bağlanır.
  * Çalıştırma: npm start  (node --env-file=.env src/index.js)
  */
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { ConfigError, loadConfig } from './config.js';
+import { initDatabase } from './db/index.js';
 import { handleCommand } from './interactions/commandHandler.js';
 import { loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
@@ -18,6 +20,25 @@ try {
   }
   throw error;
 }
+
+// Veritabanı: dosya yoksa oluşturulur, bekleyen migration'lar uygulanır.
+// Açılamazsa bot Discord'a hiç bağlanmaz (veri kaydedemeyen bot yanlış "başarılı" yanıtlar verirdi).
+let database;
+try {
+  database = initDatabase(config.databasePath);
+} catch (error) {
+  logger.fatal({ err: error, databasePath: config.databasePath }, 'Veritabanı açılamadı');
+  console.error(
+    `Veritabanı açılamadı (${config.databasePath}). DATABASE_PATH değerini ve klasörün yazma iznini kontrol et.`,
+  );
+  process.exit(1);
+}
+if (database.applied.length > 0) {
+  logger.info({ migrations: database.applied }, 'Veritabanı şeması güncellendi');
+}
+
+/** @type {import('./lib/commandLoader.js').CommandContext} */
+const commandContext = Object.freeze({ repos: database.repos });
 
 const commands = await loadCommands();
 
@@ -37,7 +58,7 @@ client.once(Events.ClientReady, (readyClient) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand()) {
-    await handleCommand(interaction, commands);
+    await handleCommand(interaction, commands, commandContext);
   }
   // Buton, menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
 });
@@ -53,6 +74,8 @@ process.on('unhandledRejection', (reason) => {
 async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
   await client.destroy();
+  // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
+  database.close();
   process.exit(0);
 }
 process.once('SIGINT', shutdown);
@@ -68,5 +91,6 @@ try {
   } else {
     logger.fatal({ err: error }, 'Discord bağlantısı kurulamadı');
   }
+  database.close();
   process.exit(1);
 }
