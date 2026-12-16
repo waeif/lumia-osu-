@@ -20,7 +20,7 @@
 - [x] İndeksler: `players.discord_id`, `tournaments(guild_id, status)`, `matches(tournament_id, round, position)` ve `docs/veri-modeli.md` listesindekiler
 - [x] `CHECK` kısıtları: durum alanları yalnızca izinli değerler; `max_participants` 2–64
 - [ ] Repository katmanı (`db/repositories/*.js`): tüm sorgular hazır (prepared) ifadelerle
-- [ ] Çok adımlı işlemler (`turnuvayı başlat`, `sonucu onayla`) `db.transaction()` içinde
+- [x] Çok adımlı işlemler (`turnuvayı başlat`, `sonucu onayla`) `db.transaction()` içinde
 - [ ] Yedekleme betiği: `npm run backup` → `data/backups/lumia-YYYYMMDD.db`
 - [ ] Repository testleri (geçici bellek içi veritabanı ile)
 
