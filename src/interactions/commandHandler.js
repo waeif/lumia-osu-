@@ -15,9 +15,10 @@ export const GENERIC_ERROR = Object.freeze({
  * - Diğer hatalar → ayrıntı günlüğe, kullanıcıya yalnızca genel mesaj.
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
  * @param {Map<string, import('../lib/commandLoader.js').Command>} commands
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx Komutlara verilen ortak bağımlılıklar (ör. repos)
  * @param {import('pino').Logger} [logger]
  */
-export async function handleCommand(interaction, commands, logger = defaultLogger) {
+export async function handleCommand(interaction, commands, ctx, logger = defaultLogger) {
   const context = {
     command: interaction.commandName,
     userId: interaction.user?.id,
@@ -36,7 +37,7 @@ export async function handleCommand(interaction, commands, logger = defaultLogge
   }
 
   try {
-    await command.execute(interaction);
+    await command.execute(interaction, ctx);
   } catch (error) {
     if (error instanceof UserError) {
       await sendError(interaction, errorEmbed(error.what, error.next), logger);

@@ -1,16 +1,17 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 2 (Proje Altyapısı) ✅ — öğrenci `/ping`'i test sunucusunda denedi
+**Tarih:** 16.12.2026 · **Son biten faz:** 3 (Veritabanı) ✅ · Dal: `claude/confident-volta-rehrjg` (Faz 2 dalının üzerine)
 
-## Tamamlananlar (Faz 2)
-- Node 26 LTS; `package.json` tam sürümler; `.npmrc` (`ignore-scripts=true`, better-sqlite3 hazır derlenmiş dosyayla çalışır)
-- ESLint + Prettier + `.gitattributes` (LF); `npm test` ile 26 birim testi
-- `src/config.js`, `src/lib/` (logger, embeds, constants, errors, commandLoader), `src/interactions/commandHandler.js`, `/ping`, `npm run deploy-commands`
-- Bot test sunucusunda çalışıyor; davet izinleri 19456 (Kanalları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir)
+## Tamamlananlar (Faz 3)
+- `src/db/`: bağlantı (WAL), migration sistemi, `001_baslangic_semasi.sql` (`docs/veri-modeli.md` esas; `player_ratings`, katılımcı 2–64)
+- 8 repository + `transactions.js` (`startTournament`, `confirmMatchResult` tek transaction) + `npm run backup`
+- Bot açılışta veritabanını açıyor; komutlar `execute(interaction, { repos })` alıyor
+- 155 test; kabul kriterleri `tests/db/persistence.test.js` ile doğrulandı
 
 ## Yarım kalanlar
-- `faz-2-altyapi-aq53dq` dalı `main`'e birleştirilecek (Pull Request), ardından `v0.1.0` etiketi
+- Öğrenci: kendi makinende `npm.cmd test`, `npm.cmd start` (günlükte "Veritabanı şeması güncellendi") ve `npm.cmd run backup` denemesi (Node 26; testler burada Node 22 ile koştu)
+- Faz 2 PR'ı (#1) `main`'e birleşmedi; Faz 3 onun üzerine kurulu → önce #1, sonra Faz 3 PR'ı
 
 ## Sıradaki adım
-- Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette, `main`'den yeni dal: `faz-3-veritabani`
-- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje OneDrive dışındaki bir klasörde
+- Faz 4 — osu! API v2 ve hesap bağlama (`yol-haritasi/faz-4.md`); `players` repository'si hazır
+- Not: otomatik tamamlamada Türkçe büyük/küçük harf (İ/ı, Ç/ç) eşleşmiyor → gerekirse Faz 5'te arama kolonu

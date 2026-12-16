@@ -6,9 +6,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.url));
 
 /**
+ * Her komuta `execute`'un ikinci parametresi olarak verilen ortak bağımlılıklar.
+ * Komutlar veritabanına yalnızca `repos` üzerinden erişir (global bağlantı yoktur).
+ * @typedef {object} CommandContext
+ * @property {import('../db/index.js').Repositories} repos
+ */
+
+/**
  * @typedef {object} Command
  * @property {import('discord.js').SlashCommandBuilder} data Komutun Discord tanımı
- * @property {(interaction: import('discord.js').ChatInputCommandInteraction) => Promise<void>} execute
+ * @property {(interaction: import('discord.js').ChatInputCommandInteraction, ctx: CommandContext) => Promise<void>} execute
  */
 
 /**
