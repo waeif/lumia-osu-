@@ -1,17 +1,18 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 3 (Veritabanı) ✅ · Dal: `claude/confident-volta-rehrjg` (Faz 2 dalının üzerine)
+**Tarih:** 16.12.2026 · **Faz 4 (osu! API ve hesap bağlama)** 🔄 · Dal: `claude/fervent-wright-s37wri`
 
-## Tamamlananlar (Faz 3)
-- `src/db/`: bağlantı (WAL), migration sistemi, `001_baslangic_semasi.sql` (`docs/veri-modeli.md` esas; `player_ratings`, katılımcı 2–64)
-- 8 repository + `transactions.js` (`startTournament`, `confirmMatchResult` tek transaction) + `npm run backup`
-- Bot açılışta veritabanını açıyor; komutlar `execute(interaction, { repos })` alıyor
-- 155 test; kabul kriterleri `tests/db/persistence.test.js` ile doğrulandı
+## Tamamlananlar (Faz 4)
+- `OSU_CLIENT_ID` / `OSU_CLIENT_SECRET` artık zorunlu; eksikse bot açılmadan anlaşılır hata verir
+- `src/services/osuApi.js`: `createOsuApi({ clientId, clientSecret })` → `getUser(adVeyaId, { fresh })`
+  - token bellekte, süresi dolmadan 60 sn önce yenilenir; eşzamanlı istekler tek token isteğini paylaşır
+  - 5 sn zaman aşımı; `OsuApiError.kind`: `not_found` / `rate_limited` (Retry-After boyunca API'ye gidilmez) / `unavailable` / `auth`
+  - profil 5 dk önbellekte (ad büyük/küçük harf duyarsız + ID); doğrulamada `fresh: true` kullanılmalı
+- 25 yeni test (sahte fetch), toplam 181 test geçiyor
 
 ## Yarım kalanlar
-- Öğrenci: kendi makinende `npm.cmd test`, `npm.cmd start` (günlükte "Veritabanı şeması güncellendi") ve `npm.cmd run backup` denemesi (Node 26; testler burada Node 22 ile koştu)
-- Faz 2 PR'ı (#1) `main`'e birleşmedi; Faz 3 onun üzerine kurulu → önce #1, sonra Faz 3 PR'ı
+- Öğrenci: osu.ppy.sh → Ayarlar → OAuth uygulaması oluştur, değerleri `.env`'e yaz (faz-4 ilk madde)
+- Öğrenci: gerçek API ile bir kez dene — `location` alanı client credentials ile geliyor mu (tasarim-kararlari §1 riski)
 
 ## Sıradaki adım
-- Faz 4 — osu! API v2 ve hesap bağlama (`yol-haritasi/faz-4.md`); `players` repository'si hazır
-- Not: otomatik tamamlamada Türkçe büyük/küçük harf (İ/ı, Ç/ç) eşleşmiyor → gerekirse Faz 5'te arama kolonu
+- `/hesap bagla` + `/hesap dogrula` (plan onayı bekleniyor), sonra `/hesap kaldir`, `/profil`
