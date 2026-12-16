@@ -1,11 +1,11 @@
-# Faz 4 — osu! API v2 Entegrasyonu ve Hesap Bağlama 🔄
+# Faz 4 — osu! API v2 Entegrasyonu ve Hesap Bağlama ✅
 
 **Hedef:** Oyuncunun osu! hesabını **sahipliğini doğrulayarak** Discord hesabına bağlaması ve profilini görüntüleyebilmesi.
 **Ön koşullar:** Faz 3.
 
 ## Görevler (TODO)
 
-- [ ] osu! web sitesinde OAuth uygulaması oluştur, `OSU_CLIENT_ID` / `OSU_CLIENT_SECRET` al
+- [x] osu! web sitesinde OAuth uygulaması oluştur, `OSU_CLIENT_ID` / `OSU_CLIENT_SECRET` al
 - [x] `services/osuApi.js`: client credentials ile token al, süresi dolmadan yenile (bellekte önbellek)
 - [x] `getUser(kullaniciAdiVeyaId)`: `GET /users/{user}/osu` — rank, pp, ülke, avatar
 - [x] İstek zaman aşımı (5 sn) ve 429 (hız sınırı) / 404 / 5xx durumlarının ayrı ayrı ele alınması
@@ -26,6 +26,6 @@
 
 ## Kabul Kriterleri
 
-- [ ] Bir oyuncu osu! hesabını başarıyla bağlayabiliyor *(başarı ölçütü)*
-- [ ] Başkasının osu! hesabı, profiline kod yazılmadan bağlanamıyor
-- [ ] Var olmayan kullanıcı adında bot çökmeden uyarı veriyor
+- [x] Bir oyuncu osu! hesabını başarıyla bağlayabiliyor *(başarı ölçütü)*
+- [x] Başkasının osu! hesabı, profiline kod yazılmadan bağlanamıyor
+- [x] Var olmayan kullanıcı adında bot çökmeden uyarı veriyor

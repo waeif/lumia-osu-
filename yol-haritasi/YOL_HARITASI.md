@@ -19,7 +19,7 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 1 | [faz-1.md](faz-1.md) | Analiz ve tasarım: komutlar, veri modeli, durumlar | ✅ |
 | 2 | [faz-2.md](faz-2.md) | Proje altyapısı: Node.js, discord.js, komut sistemi | ✅ |
 | 3 | [faz-3.md](faz-3.md) | Veritabanı: SQLite tabloları ve veri katmanı | ✅ |
-| 4 | [faz-4.md](faz-4.md) | osu! API v2 entegrasyonu ve hesap bağlama | 🔄 |
+| 4 | [faz-4.md](faz-4.md) | osu! API v2 entegrasyonu ve hesap bağlama | ✅ |
 | 5 | [faz-5.md](faz-5.md) | Turnuva modülü: oluşturma, kayıt, başlatma | ⬜ |
 | 6 | [faz-6.md](faz-6.md) | Eşleşme ve sonuç sistemi (tek eleme) | ⬜ |
 | 7 | [faz-7.md](faz-7.md) | ELO puanlama ve oyuncu sıralaması | ⬜ |
