@@ -198,3 +198,44 @@ export function accountLinkedEmbed(profile) {
     thumbnail: profile.avatarUrl,
   });
 }
+
+/**
+ * Oyuncu profili (osu! pembesi): avatar küçük resim, bayrak + bağlantılı osu! adı,
+ * rank / pp / ELO / G-M satır içi alanlarda.
+ * @param {import('../services/profileService.js').ProfileView} view
+ */
+export function profileEmbed(view) {
+  const { rating } = view;
+  const pp = Number.isFinite(view.pp)
+    ? `${Math.round(view.pp).toLocaleString('tr-TR')} pp`
+    : 'Bilinmiyor';
+  const elo = rating.rank === null ? `${rating.elo}` : `${rating.elo} (sunucuda #${rating.rank})`;
+  const record =
+    rating.matchesPlayed === 0
+      ? 'Henüz maç yok'
+      : `${rating.wins} G / ${rating.losses} M · %${Math.round((rating.wins / rating.matchesPlayed) * 100)}`;
+
+  const lines = [`${osuProfileLink(view)} · <@${view.discordId}>`];
+  if (view.stale) {
+    const synced = view.syncedAt ? Math.floor(Date.parse(view.syncedAt) / 1000) : null;
+    lines.push(
+      '',
+      `${EMOJI.warning} osu! şu an yanıt vermiyor; osu! bilgileri güncel olmayabilir` +
+        (synced ? ` (son güncelleme <t:${synced}:R>).` : '.'),
+    );
+  }
+
+  return createEmbed({
+    color: COLORS.osu,
+    title: `${EMOJI.player} ${view.username}`,
+    description: lines.join('\n'),
+    // Masaüstünde tek satırda 3 sütun; mobilde alt alta. Boş "hizalama" alanı kullanılmaz.
+    fields: [
+      { name: '🌍 Global rank', value: formatRank(view.osuRank), inline: true },
+      { name: '🎯 Performans', value: pp, inline: true },
+      { name: `${EMOJI.elo} Sunucu ELO'su`, value: elo, inline: true },
+      { name: `${EMOJI.match} Galibiyet / Mağlubiyet`, value: record },
+    ],
+    thumbnail: view.avatarUrl,
+  });
+}
