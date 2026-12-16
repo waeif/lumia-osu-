@@ -6,7 +6,9 @@ import { openDatabase } from './connection.js';
 import { migrate } from './migrate.js';
 import { createAuditRepository } from './repositories/auditRepository.js';
 import { createGuildSettingsRepository } from './repositories/guildSettingsRepository.js';
+import { createParticipantRepository } from './repositories/participantRepository.js';
 import { createPlayerRepository } from './repositories/playerRepository.js';
+import { createTournamentRepository } from './repositories/tournamentRepository.js';
 
 /**
  * @param {import('better-sqlite3').Database} db
@@ -16,6 +18,8 @@ export function createRepositories(db) {
     players: createPlayerRepository(db),
     guildSettings: createGuildSettingsRepository(db),
     audit: createAuditRepository(db),
+    tournaments: createTournamentRepository(db),
+    participants: createParticipantRepository(db),
   });
 }
 
