@@ -1,4 +1,4 @@
-# Faz 4 — osu! API v2 Entegrasyonu ve Hesap Bağlama ⬜
+# Faz 4 — osu! API v2 Entegrasyonu ve Hesap Bağlama 🔄
 
 **Hedef:** Oyuncunun osu! hesabını **sahipliğini doğrulayarak** Discord hesabına bağlaması ve profilini görüntüleyebilmesi.
 **Ön koşullar:** Faz 3.
@@ -6,16 +6,16 @@
 ## Görevler (TODO)
 
 - [ ] osu! web sitesinde OAuth uygulaması oluştur, `OSU_CLIENT_ID` / `OSU_CLIENT_SECRET` al
-- [ ] `services/osuApi.js`: client credentials ile token al, süresi dolmadan yenile (bellekte önbellek)
-- [ ] `getUser(kullaniciAdiVeyaId)`: `GET /users/{user}/osu` — rank, pp, ülke, avatar
-- [ ] İstek zaman aşımı (5 sn) ve 429 (hız sınırı) / 404 / 5xx durumlarının ayrı ayrı ele alınması
-- [ ] Profil yanıtlarını kısa süre önbellekte tut (ör. 5 dk)
+- [x] `services/osuApi.js`: client credentials ile token al, süresi dolmadan yenile (bellekte önbellek)
+- [x] `getUser(kullaniciAdiVeyaId)`: `GET /users/{user}/osu` — rank, pp, ülke, avatar
+- [x] İstek zaman aşımı (5 sn) ve 429 (hız sınırı) / 404 / 5xx durumlarının ayrı ayrı ele alınması
+- [x] Profil yanıtlarını kısa süre önbellekte tut (ör. 5 dk)
 - [ ] `/hesap bagla <osu_kullanici_adi>`: rastgele doğrulama kodu üret, 10 dk geçerli
 - [ ] `/hesap dogrula`: osu! profilinde kod var mı kontrol et → varsa `players` tablosuna kaydet
 - [ ] Aynı osu! hesabı başka bir Discord kullanıcısına bağlıysa reddet
 - [ ] `/hesap kaldir`: onay butonu ile bağlantıyı kaldır (devam eden turnuva varsa engelle)
 - [ ] `/profil [kullanici]`: osu! bilgileri + bot içi ELO + kazanma/kaybetme sayısı
-- [ ] osu! API servisi için testler (sahte/mock yanıtlarla)
+- [x] osu! API servisi için testler (sahte/mock yanıtlarla)
 
 ## 4 İlke Kontrolü
 
