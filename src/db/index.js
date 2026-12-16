@@ -10,6 +10,7 @@ import { createMatchReportRepository } from './repositories/matchReportRepositor
 import { createMatchRepository } from './repositories/matchRepository.js';
 import { createParticipantRepository } from './repositories/participantRepository.js';
 import { createPlayerRepository } from './repositories/playerRepository.js';
+import { createRatingRepository } from './repositories/ratingRepository.js';
 import { createTournamentRepository } from './repositories/tournamentRepository.js';
 
 /**
@@ -24,6 +25,7 @@ export function createRepositories(db) {
     participants: createParticipantRepository(db),
     matches: createMatchRepository(db),
     matchReports: createMatchReportRepository(db),
+    ratings: createRatingRepository(db),
   });
 }
 
