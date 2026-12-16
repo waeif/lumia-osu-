@@ -395,3 +395,72 @@ describe('confirmMatchResult', () => {
     ).toEqual({ ok: false, reason: 'mac_sonuclanmamis' });
   });
 });
+
+describe('linkAccount', () => {
+  const PROFILE = {
+    osuUserId: 7562902,
+    username: 'mrekk',
+    countryCode: 'AU',
+    rank: 1,
+    pp: 30000,
+    avatarUrl: null,
+  };
+
+  /** Doğrulama kodu almış, henüz bağlanmamış oyuncu. */
+  function pendingPlayer(discordId = '300000000000000001', osuUserId = PROFILE.osuUserId) {
+    const p = repos.players.getOrCreate(discordId);
+    repos.players.setVerification(p.id, { code: 'LUMIA-ABC234', osuUserId, expiresAt: T1 });
+    return p;
+  }
+  const auditRows = () =>
+    t.db.prepare('SELECT guild_id, actor_discord_id, action, details FROM audit_log').all();
+
+  it('hesabı bağlar, doğrulamayı temizler ve kodsuz denetim kaydı yazar', () => {
+    const p = pendingPlayer();
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE, now: T0 })).toEqual({
+      ok: true,
+    });
+
+    const linked = repos.players.findById(p.id);
+    expect(linked).toMatchObject({ osuUserId: 7562902, osuUsername: 'mrekk', verifyCode: null });
+    const [row] = auditRows();
+    expect(row).toMatchObject({
+      guild_id: null,
+      actor_discord_id: p.discordId,
+      action: 'hesap_bagla',
+    });
+    expect(row.details).not.toContain('LUMIA-');
+  });
+
+  it('osu! hesabı başka Discord hesabına bağlıysa reddeder, hiçbir şey yazmaz', () => {
+    const first = pendingPlayer('300000000000000001');
+    repos.transactions.linkAccount({ playerId: first.id, profile: PROFILE });
+    const second = pendingPlayer('300000000000000002');
+
+    expect(repos.transactions.linkAccount({ playerId: second.id, profile: PROFILE })).toEqual({
+      ok: false,
+      reason: 'osu_hesabi_bagli',
+    });
+    expect(repos.players.findById(second.id).osuUserId).toBeNull();
+    expect(auditRows()).toHaveLength(1);
+  });
+
+  it('kod başka bir osu! hesabı için üretildiyse reddeder', () => {
+    const p = pendingPlayer('300000000000000001', 999);
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE })).toEqual({
+      ok: false,
+      reason: 'dogrulama_degisti',
+    });
+  });
+
+  it('zaten bağlı oyuncuyu ve olmayan oyuncuyu reddeder', () => {
+    const p = pendingPlayer();
+    repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE });
+    expect(repos.transactions.linkAccount({ playerId: p.id, profile: PROFILE }).reason).toBe(
+      'zaten_bagli',
+    );
+    expect(repos.transactions.linkAccount({ playerId: 9999, profile: PROFILE }).reason).toBe(
+      'oyuncu_yok',
+    );
+  });
+});
