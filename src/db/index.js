@@ -6,6 +6,8 @@ import { openDatabase } from './connection.js';
 import { migrate } from './migrate.js';
 import { createAuditRepository } from './repositories/auditRepository.js';
 import { createGuildSettingsRepository } from './repositories/guildSettingsRepository.js';
+import { createMatchReportRepository } from './repositories/matchReportRepository.js';
+import { createMatchRepository } from './repositories/matchRepository.js';
 import { createParticipantRepository } from './repositories/participantRepository.js';
 import { createPlayerRepository } from './repositories/playerRepository.js';
 import { createTournamentRepository } from './repositories/tournamentRepository.js';
@@ -20,6 +22,8 @@ export function createRepositories(db) {
     audit: createAuditRepository(db),
     tournaments: createTournamentRepository(db),
     participants: createParticipantRepository(db),
+    matches: createMatchRepository(db),
+    matchReports: createMatchReportRepository(db),
   });
 }
 
