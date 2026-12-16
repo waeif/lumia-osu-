@@ -30,8 +30,8 @@ export class ConfigError extends Error {
  * @property {string} discordToken
  * @property {string} discordClientId
  * @property {string | null} discordGuildId Geliştirme sunucusu (yoksa null)
- * @property {string | null} osuClientId Faz 4'te zorunlu olacak
- * @property {string | null} osuClientSecret Faz 4'te zorunlu olacak
+ * @property {string} osuClientId osu! OAuth uygulama ID'si (rakam)
+ * @property {string} osuClientSecret osu! OAuth uygulama gizli anahtarı
  * @property {string} databasePath
  */
 
@@ -66,14 +66,26 @@ export function loadConfig(env = process.env) {
     problems.push('DISCORD_GUILD_ID yalnızca rakamlardan oluşmalı (17–20 hane).');
   }
 
+  const osuClientId = read('OSU_CLIENT_ID');
+  if (!osuClientId) {
+    problems.push('OSU_CLIENT_ID eksik (osu.ppy.sh → Ayarlar → OAuth → Yeni OAuth Uygulaması).');
+  } else if (!/^\d{1,10}$/.test(osuClientId)) {
+    problems.push('OSU_CLIENT_ID yalnızca rakamlardan oluşmalı.');
+  }
+
+  const osuClientSecret = read('OSU_CLIENT_SECRET');
+  if (!osuClientSecret) {
+    problems.push('OSU_CLIENT_SECRET eksik (osu.ppy.sh → Ayarlar → OAuth → uygulaman → Düzenle).');
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return Object.freeze({
     discordToken,
     discordClientId,
     discordGuildId,
-    osuClientId: read('OSU_CLIENT_ID'),
-    osuClientSecret: read('OSU_CLIENT_SECRET'),
+    osuClientId,
+    osuClientSecret,
     databasePath: read('DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
   });
 }

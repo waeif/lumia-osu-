@@ -5,6 +5,8 @@ const VALID = {
   DISCORD_TOKEN: 'sahte-token-degeri',
   DISCORD_CLIENT_ID: '123456789012345678',
   DISCORD_GUILD_ID: '987654321098765432',
+  OSU_CLIENT_ID: '12345',
+  OSU_CLIENT_SECRET: 'sahte-osu-gizli-anahtar',
 };
 
 describe('loadConfig', () => {
@@ -18,17 +20,31 @@ describe('loadConfig', () => {
   });
 
   it('boş bırakılan isteğe bağlı değerleri null yapar', () => {
-    const config = loadConfig({ ...VALID, DISCORD_GUILD_ID: '', OSU_CLIENT_ID: '   ' });
+    const config = loadConfig({ ...VALID, DISCORD_GUILD_ID: '   ' });
     expect(config.discordGuildId).toBeNull();
-    expect(config.osuClientId).toBeNull();
   });
 
   it('eksik değişkenlerin hepsini tek hatada listeler', () => {
     const error = captureError(() => loadConfig({ DISCORD_TOKEN: '', DISCORD_CLIENT_ID: '' }));
     expect(error).toBeInstanceOf(ConfigError);
-    expect(error.problems).toHaveLength(2);
-    expect(error.message).toContain('DISCORD_TOKEN');
-    expect(error.message).toContain('DISCORD_CLIENT_ID');
+    expect(error.problems).toHaveLength(4);
+    for (const name of [
+      'DISCORD_TOKEN',
+      'DISCORD_CLIENT_ID',
+      'OSU_CLIENT_ID',
+      'OSU_CLIENT_SECRET',
+    ]) {
+      expect(error.message).toContain(name);
+    }
+  });
+
+  it('osu! değerlerini döndürür, rakam olmayan OSU_CLIENT_ID değerini reddeder', () => {
+    const config = loadConfig(VALID);
+    expect(config.osuClientId).toBe('12345');
+    expect(config.osuClientSecret).toBe('sahte-osu-gizli-anahtar');
+
+    const error = captureError(() => loadConfig({ ...VALID, OSU_CLIENT_ID: 'abc' }));
+    expect(error.problems).toEqual(['OSU_CLIENT_ID yalnızca rakamlardan oluşmalı.']);
   });
 
   it('rakam olmayan kimlikleri reddeder', () => {
@@ -40,9 +56,14 @@ describe('loadConfig', () => {
 
   it('hata mesajına gizli değeri yazmaz', () => {
     const error = captureError(() =>
-      loadConfig({ DISCORD_TOKEN: 'cok-gizli-token', DISCORD_CLIENT_ID: 'hatali' }),
+      loadConfig({
+        DISCORD_TOKEN: 'cok-gizli-token',
+        DISCORD_CLIENT_ID: 'hatali',
+        OSU_CLIENT_SECRET: 'cok-gizli-osu',
+      }),
     );
     expect(error.message).not.toContain('cok-gizli-token');
+    expect(error.message).not.toContain('cok-gizli-osu');
   });
 });
 
