@@ -24,7 +24,7 @@ Gereken: Node.js 26 LTS, Git.
 npm ci                      # paketleri package-lock.json'daki tam sürümlerle kur
 copy .env.example .env      # Windows (Linux/macOS: cp .env.example .env), sonra değerleri doldur
 npm run deploy-commands     # slash komutlarını test sunucusuna kaydet (komut değişince tekrar çalıştır)
-npm start                   # botu başlat (Ctrl+C ile durur)
+npm start                   # botu başlat (Ctrl+C ile durur); ilk açılışta data/lumia.db oluşturulur
 ```
 
 | Komut | Ne yapar |
@@ -33,5 +33,6 @@ npm start                   # botu başlat (Ctrl+C ile durur)
 | `npm run lint` / `npm run lint:fix` | Kod hatalarını denetler / düzeltilebilenleri düzeltir |
 | `npm run format` / `npm run format:check` | Kodu biçimlendirir / yalnızca kontrol eder |
 | `npm run deploy-commands:global` | Komutları tüm sunuculara kaydeder (yayın) |
+| `npm run backup` | Veritabanı yedeği alır → `data/backups/lumia-YYYYMMDD.db` (bot çalışırken de güvenli) |
 
 Windows PowerShell'de `npm` betik engeline takılırsa `npm.cmd` kullanın (ör. `npm.cmd start`).
