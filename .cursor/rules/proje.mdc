@@ -13,7 +13,7 @@ Lumia, osu! toplulukları için Discord üzerinden çalışan bir turnuva yönet
 - Yalnızca tek eleme formatı. "Zaman kalırsa" listesindeki özellikler (takım turnuvası, mappool, ek formatlar) zorunlu kapsam bitmeden yazılmaz.
 
 ## Teknoloji
-- Sürümler: `yol-haritasi/TEKNOLOJILER.md`. Node.js 24 LTS, JavaScript (ES Modules), discord.js 14.28.1, better-sqlite3 13.2.0, pino 10.4.0, vitest 5.1.2.
+- Sürümler: `yol-haritasi/TEKNOLOJILER.md`. Node.js 26 LTS, JavaScript (ES Modules), discord.js 14.28.1, better-sqlite3 13.2.0, pino 10.4.0, vitest 5.1.2.
 - Yeni paket ekleme veya sürüm değiştirme gerekiyorsa önce gerekçe yaz ve onay iste.
 - osu! API v2 çağrıları yerleşik `fetch` ile, yalnızca `services/osuApi.js` içinden yapılır.
 
