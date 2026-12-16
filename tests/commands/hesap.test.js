@@ -43,8 +43,18 @@ afterEach(() => t.close());
 
 const quietLogger = () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() });
 
-function fakeInteraction({ userId = ME, subcommand, osuUser, customId } = {}) {
+function fakeInteraction({
+  userId = ME,
+  subcommand,
+  osuUser,
+  customId,
+  messageCreatedAt = Date.now(),
+} = {}) {
   const interaction = {
+    message: { createdTimestamp: messageCreatedAt },
+    update: vi.fn(async () => {
+      interaction.replied = true;
+    }),
     commandName: 'hesap',
     customId,
     user: { id: userId },
@@ -73,7 +83,7 @@ describe('/hesap tanımı', () => {
   it('Türkçe alt komutlar ve 2–32 karakterlik osu_kullanici seçeneği', () => {
     const json = data.toJSON();
     expect(json.name).toBe('hesap');
-    expect(json.options.map((o) => o.name)).toEqual(['bagla', 'dogrula']);
+    expect(json.options.map((o) => o.name)).toEqual(['bagla', 'dogrula', 'kaldir']);
     const [option] = json.options[0].options;
     expect(option).toMatchObject({
       name: 'osu_kullanici',
@@ -164,5 +174,125 @@ describe('Doğrulama (buton ve /hesap dogrula)', () => {
     expect(lastEdit(interaction).embeds[0].data.description).toContain('Bekleyen bir doğrulama');
     expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
     expect(t.repos.players.findByDiscordId(STRANGER)).toBeUndefined();
+  });
+});
+
+describe('/hesap kaldir', () => {
+  async function linkMe() {
+    await handleCommand(
+      fakeInteraction({ subcommand: 'bagla', osuUser: 'mrekk' }),
+      commands,
+      ctx,
+      quietLogger(),
+    );
+    osuApi.getUser.mockResolvedValue({ ...PROFILE, location: CODE });
+    await handleButton(
+      fakeInteraction({ customId: VERIFY_BUTTON_ID }),
+      commands,
+      ctx,
+      quietLogger(),
+    );
+  }
+
+  /** /hesap kaldir → dönen butonların customId'leri. */
+  async function askToUnlink() {
+    const interaction = fakeInteraction({ subcommand: 'kaldir' });
+    await handleCommand(interaction, commands, ctx, quietLogger());
+    return interaction;
+  }
+
+  it('ne olacağını açıklar, Onayla (Danger) ve Vazgeç (Secondary) gösterir', async () => {
+    await linkMe();
+    const interaction = await askToUnlink();
+    const payload = interaction.reply.mock.calls[0][0];
+
+    expect(payload.flags).toBe(MessageFlags.Ephemeral);
+    expect(payload.embeds[0].data.color).toBe(COLORS.warning);
+    expect(payload.embeds[0].data.description).toContain('silinmez');
+    const [confirm, cancel] = payload.components[0].toJSON().components;
+    expect(confirm).toMatchObject({
+      custom_id: `hesap:kaldir-onayla:${ME}`,
+      style: ButtonStyle.Danger,
+    });
+    expect(cancel).toMatchObject({
+      custom_id: `hesap:kaldir-vazgec:${ME}`,
+      style: ButtonStyle.Secondary,
+    });
+    // Henüz hiçbir şey değişmedi
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('Onayla bağlantıyı kaldırır ve butonları mesajdan kaldırır', async () => {
+    await linkMe();
+    await askToUnlink();
+    const press = fakeInteraction({ customId: `hesap:kaldir-onayla:${ME}` });
+    await handleButton(press, commands, ctx, quietLogger());
+
+    const payload = press.update.mock.calls[0][0];
+    expect(payload.components).toEqual([]);
+    expect(payload.embeds[0].data.color).toBe(COLORS.success);
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
+  });
+
+  it('Vazgeç hiçbir şeyi değiştirmez', async () => {
+    await linkMe();
+    const press = fakeInteraction({ customId: `hesap:kaldir-vazgec:${ME}` });
+    await handleButton(press, commands, ctx, quietLogger());
+    expect(press.update.mock.calls[0][0].embeds[0].data.title).toContain('iptal');
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('süresi dolmuş onayda işlem yapmaz, bilgilendirir ve butonları kaldırır', async () => {
+    await linkMe();
+    const press = fakeInteraction({
+      customId: `hesap:kaldir-onayla:${ME}`,
+      messageCreatedAt: Date.now() - 5 * 60_000 - 1,
+    });
+    await handleButton(press, commands, ctx, quietLogger());
+
+    const payload = press.update.mock.calls[0][0];
+    expect(payload.embeds[0].data.description).toContain('süresi doldu');
+    expect(payload.components).toEqual([]);
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('başkasının onay butonu çalışmaz', async () => {
+    await linkMe();
+    const press = fakeInteraction({ userId: STRANGER, customId: `hesap:kaldir-onayla:${ME}` });
+    await handleButton(press, commands, ctx, quietLogger());
+
+    expect(press.update).not.toHaveBeenCalled();
+    expect(press.reply.mock.calls[0][0].embeds[0].data.description).toContain('sana ait değil');
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('bağlı hesap yoksa onay sormadan /hesap bagla önerir', async () => {
+    const interaction = await askToUnlink();
+    const payload = interaction.reply.mock.calls[0][0];
+    expect(payload.components).toBeUndefined();
+    expect(payload.embeds[0].data.description).toContain('/hesap bagla');
+  });
+
+  it('onay beklerken turnuva başlarsa Onayla yine engellenir', async () => {
+    await linkMe();
+    await askToUnlink();
+    const player = t.repos.players.findByDiscordId(ME);
+    const guildId = '111111111111111111';
+    const tournamentId = t.repos.tournaments.create(guildId, {
+      name: 'Kupa',
+      maxParticipants: 4,
+      bestOf: 3,
+      createdBy: STRANGER,
+    });
+    t.repos.participants.add(guildId, tournamentId, player.id, 1);
+    t.repos.tournaments.transitionStatus(guildId, tournamentId, 'kayit_acik', 'devam_ediyor');
+
+    const press = fakeInteraction({ customId: `hesap:kaldir-onayla:${ME}` });
+    await handleButton(press, commands, ctx, quietLogger());
+
+    const payload = press.update.mock.calls[0][0];
+    expect(payload.embeds[0].data.color).toBe(COLORS.error);
+    expect(payload.components).toEqual([]);
+    expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
   });
 });
