@@ -1,15 +1,16 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Dal:** `faz-2-altyapi-aq53dq` · **Faz 2:** kod bitti, öğrencinin Discord testi bekleniyor
+**Tarih:** 16.12.2026 · **Son biten faz:** 2 (Proje Altyapısı) ✅ — öğrenci `/ping`'i test sunucusunda denedi
 
 ## Tamamlananlar (Faz 2)
-- `.env.example`, `.npmrc` (`ignore-scripts=true`), `package.json` tam sürümler — Node 26 LTS'ye geçildi
-- ESLint + Prettier + `.gitattributes` (LF); `npm test` ile 26 birim testi geçiyor
-- `src/config.js` (doğrulayıcı), `src/lib/` (logger, embeds, constants, errors, commandLoader), `src/interactions/commandHandler.js`, `/ping`, `npm run deploy-commands`
+- Node 26 LTS; `package.json` tam sürümler; `.npmrc` (`ignore-scripts=true`, better-sqlite3 hazır derlenmiş dosyayla çalışır)
+- ESLint + Prettier + `.gitattributes` (LF); `npm test` ile 26 birim testi
+- `src/config.js`, `src/lib/` (logger, embeds, constants, errors, commandLoader), `src/interactions/commandHandler.js`, `/ping`, `npm run deploy-commands`
+- Bot test sunucusunda çalışıyor; davet izinleri 19456 (Kanalları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir)
 
-## Yarım kalanlar (öğrenci yapacak)
-- Developer Portal'da bot + `.env` + test sunucusu + davet (izinler: 19456 = Kanalları Görüntüle, Mesaj Gönder, Bağlantı Yerleştir)
-- `npm.cmd run deploy-commands` → `npm.cmd start` → Discord'da `/ping`; olunca faz-2.md 11, 20 ve kabul kriteri 1 işaretlenir, dal `main`'e birleştirilir
+## Yarım kalanlar
+- `faz-2-altyapi-aq53dq` dalı `main`'e birleştirilecek (Pull Request), ardından `v0.1.0` etiketi
 
 ## Sıradaki adım
-- Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette
+- Faz 3 — Veritabanı (`yol-haritasi/faz-3.md`), yeni sohbette, `main`'den yeni dal: `faz-3-veritabani`
+- Not: öğrenci Windows kullanıyor, PowerShell'de `npm.cmd` ile çalışıyor; proje `C:\Users\apopa\projeler\lumia-osu-`
