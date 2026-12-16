@@ -21,20 +21,23 @@ function fakeLogger() {
   return { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
 }
 
+/** Testte gerçek veritabanı gerekmez; komutlara aynen iletildiği kontrol edilir. */
+const CTX = Object.freeze({ repos: {} });
+
 const commandsWith = (execute) => new Map([['deneme', { data: {}, execute }]]);
 
 describe('handleCommand', () => {
-  it('komutu çalıştırır', async () => {
+  it('komutu ortak bağımlılıklarla (ctx) çalıştırır', async () => {
     const execute = vi.fn();
     const interaction = fakeInteraction();
-    await handleCommand(interaction, commandsWith(execute), fakeLogger());
-    expect(execute).toHaveBeenCalledWith(interaction);
+    await handleCommand(interaction, commandsWith(execute), CTX, fakeLogger());
+    expect(execute).toHaveBeenCalledWith(interaction, CTX);
     expect(interaction.reply).not.toHaveBeenCalled();
   });
 
   it('bilinen olmayan komutta yine de yanıt verir', async () => {
     const interaction = fakeInteraction({ commandName: 'yok' });
-    await handleCommand(interaction, new Map(), fakeLogger());
+    await handleCommand(interaction, new Map(), CTX, fakeLogger());
     expect(interaction.reply).toHaveBeenCalledOnce();
   });
 
@@ -46,7 +49,7 @@ describe('handleCommand', () => {
     };
 
     await expect(
-      handleCommand(interaction, commandsWith(execute), logger),
+      handleCommand(interaction, commandsWith(execute), CTX, logger),
     ).resolves.toBeUndefined();
 
     const payload = interaction.reply.mock.calls[0][0];
@@ -63,7 +66,7 @@ describe('handleCommand', () => {
     const execute = () => {
       throw new UserError('Turnuva bulunamadı.', 'Listeden seç.');
     };
-    await handleCommand(interaction, commandsWith(execute), fakeLogger());
+    await handleCommand(interaction, commandsWith(execute), CTX, fakeLogger());
     const description = interaction.reply.mock.calls[0][0].embeds[0].data.description;
     expect(description).toBe('Turnuva bulunamadı.\n→ Listeden seç.');
   });
@@ -73,6 +76,7 @@ describe('handleCommand', () => {
     await handleCommand(
       interaction,
       commandsWith(() => Promise.reject(new Error('x'))),
+      CTX,
       fakeLogger(),
     );
     expect(interaction.editReply).toHaveBeenCalledOnce();
@@ -84,6 +88,7 @@ describe('handleCommand', () => {
     await handleCommand(
       interaction,
       commandsWith(() => Promise.reject(new Error('x'))),
+      CTX,
       fakeLogger(),
     );
     expect(interaction.followUp).toHaveBeenCalledOnce();
@@ -98,6 +103,7 @@ describe('handleCommand', () => {
       handleCommand(
         interaction,
         commandsWith(() => Promise.reject(new Error('x'))),
+        CTX,
         logger,
       ),
     ).resolves.toBeUndefined();
