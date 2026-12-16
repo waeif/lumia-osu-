@@ -20,6 +20,8 @@
 | better-sqlite3 | 13.2.0 | SQLite erişimi; senkron ve hızlı, transaction desteği (Node ≥ 22 ister) |
 | pino | 10.4.0 | Yapılandırılmış hata ve işlem günlükleri |
 
+Projedeki `.npmrc` dosyası `ignore-scripts=true` içerir: paketlerin kurulum betikleri çalışmaz (güvenlik). better-sqlite3 Windows, Linux ve macOS için hazır derlenmiş dosyalarla gelir, bu yüzden Visual Studio veya derleyici gerekmez.
+
 ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + küçük bir veri erişim katmanı (repository) yeterlidir. Bu, kurulumu ve hata ayıklamayı basit tutar.
 
 ## Geliştirme Bağımlılıkları (devDependencies)
