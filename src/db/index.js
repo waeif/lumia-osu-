@@ -12,12 +12,13 @@ import { createParticipantRepository } from './repositories/participantRepositor
 import { createPlayerRepository } from './repositories/playerRepository.js';
 import { createRatingRepository } from './repositories/ratingRepository.js';
 import { createTournamentRepository } from './repositories/tournamentRepository.js';
+import { createTransactions } from './transactions.js';
 
 /**
  * @param {import('better-sqlite3').Database} db
  */
 export function createRepositories(db) {
-  return Object.freeze({
+  const base = {
     players: createPlayerRepository(db),
     guildSettings: createGuildSettingsRepository(db),
     audit: createAuditRepository(db),
@@ -26,7 +27,9 @@ export function createRepositories(db) {
     matches: createMatchRepository(db),
     matchReports: createMatchReportRepository(db),
     ratings: createRatingRepository(db),
-  });
+  };
+  // Çok tablolu işlemler (turnuvayı başlat, sonucu onayla) repository'leri kullanır.
+  return Object.freeze({ ...base, transactions: createTransactions(db, base) });
 }
 
 /** @typedef {ReturnType<typeof createRepositories>} Repositories */

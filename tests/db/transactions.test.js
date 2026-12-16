@@ -1,0 +1,397 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
+import { linkedPlayer } from '../helpers/fixtures.js';
+
+const ORGANIZER = '100000000000000001';
+const T0 = '2026-12-16T10:00:00.000Z';
+const T1 = '2026-12-16T11:00:00.000Z';
+const T2 = '2026-12-16T12:00:00.000Z';
+
+let t, repos;
+beforeEach(() => {
+  t = createTestDb();
+  repos = t.repos;
+});
+afterEach(() => t.close());
+
+/** n katılımcılı, kayıt aşamasında bir turnuva. */
+function openTournament(n) {
+  const players = Array.from({ length: n }, (_, i) => linkedPlayer(t, i + 1));
+  const tournamentId = repos.tournaments.create(GUILD_A, {
+    name: 'Kupa',
+    maxParticipants: 8,
+    bestOf: 3,
+    createdBy: ORGANIZER,
+  });
+  for (const p of players) repos.participants.add(GUILD_A, tournamentId, p.id, p.osuRank, T0);
+  return { tournamentId, players };
+}
+
+/** 4 oyuncu: (p1–p4), (p2–p3), final. */
+function fourPlayerInput(tournamentId, [p1, p2, p3, p4]) {
+  return {
+    tournamentId,
+    actorId: ORGANIZER,
+    seeds: [p1, p2, p3, p4].map((p, i) => ({ playerId: p.id, seed: i + 1 })),
+    matches: [
+      { round: 1, position: 1, player1Id: p1.id, player2Id: p4.id },
+      { round: 1, position: 2, player1Id: p2.id, player2Id: p3.id },
+      { round: 2, position: 1, player1Id: null, player2Id: null },
+    ],
+    now: T1,
+  };
+}
+
+const tournamentStatus = (id) => repos.tournaments.findById(GUILD_A, id).status;
+const matchCount = () => t.db.prepare('SELECT COUNT(*) AS n FROM matches').get().n;
+const auditActions = () =>
+  t.db
+    .prepare('SELECT action FROM audit_log ORDER BY id')
+    .all()
+    .map((r) => r.action);
+
+describe('startTournament', () => {
+  it('durumu, seribaşlarını, ağacı ve denetim kaydını birlikte yazar', () => {
+    const { tournamentId, players } = openTournament(4);
+    const [p1, p2, p3, p4] = players;
+    const result = repos.transactions.startTournament(
+      GUILD_A,
+      fourPlayerInput(tournamentId, players),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(repos.tournaments.findById(GUILD_A, tournamentId)).toMatchObject({
+      status: 'devam_ediyor',
+      startedAt: T1,
+    });
+    expect(
+      repos.participants.listPage(GUILD_A, tournamentId).items.map((r) => [r.playerId, r.seed]),
+    ).toEqual([
+      [p1.id, 1],
+      [p2.id, 2],
+      [p3.id, 3],
+      [p4.id, 4],
+    ]);
+
+    const [m1, m2, final] = repos.matches.listByTournament(GUILD_A, tournamentId);
+    expect(m1).toMatchObject({ round: 1, position: 1, player1Id: p1.id, player2Id: p4.id });
+    expect(m1).toMatchObject({ nextMatchId: final.id, nextSlot: 1, status: 'bekliyor' });
+    expect(m2).toMatchObject({ nextMatchId: final.id, nextSlot: 2 });
+    expect(final).toMatchObject({ round: 2, nextMatchId: null, player1Id: null });
+    expect(result.matchIds).toEqual({ '1-1': m1.id, '1-2': m2.id, '2-1': final.id });
+    expect(auditActions()).toEqual(['turnuva_baslat']);
+  });
+
+  it('bay geçen oyuncuyu doğrudan 2. tura yazar', () => {
+    const { tournamentId, players } = openTournament(3);
+    const [p1, p2, p3] = players;
+    repos.transactions.startTournament(GUILD_A, {
+      tournamentId,
+      actorId: ORGANIZER,
+      seeds: players.map((p, i) => ({ playerId: p.id, seed: i + 1 })),
+      matches: [
+        { round: 1, position: 1, player1Id: p1.id, player2Id: null, bye: true },
+        { round: 1, position: 2, player1Id: p2.id, player2Id: p3.id },
+        { round: 2, position: 1, player1Id: null, player2Id: null },
+      ],
+      now: T1,
+    });
+
+    const [bye, , final] = repos.matches.listByTournament(GUILD_A, tournamentId);
+    expect(bye).toMatchObject({ status: 'bay', winnerId: p1.id, confirmedAt: T1 });
+    expect(final).toMatchObject({ player1Id: p1.id, player2Id: null, status: 'bekliyor' });
+  });
+
+  it('ikinci kez başlatılamaz (çift tıklama)', () => {
+    const { tournamentId, players } = openTournament(4);
+    const input = fourPlayerInput(tournamentId, players);
+    expect(repos.transactions.startTournament(GUILD_A, input).ok).toBe(true);
+    expect(repos.transactions.startTournament(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'durum_uygun_degil',
+    });
+    expect(matchCount()).toBe(3);
+  });
+
+  it('başka sunucudan başlatılamaz', () => {
+    const { tournamentId, players } = openTournament(4);
+    expect(
+      repos.transactions.startTournament(GUILD_B, fourPlayerInput(tournamentId, players)).ok,
+    ).toBe(false);
+    expect(tournamentStatus(tournamentId)).toBe('kayit_acik');
+  });
+
+  it('ağaç tutarsızsa hiçbir şey kalmaz (durum, seribaşı, maç geri alınır)', () => {
+    const { tournamentId, players } = openTournament(4);
+    const input = fourPlayerInput(tournamentId, players);
+    input.matches = input.matches.slice(0, 2); // final yok ve sıralar 1, 3 → tutarsız ağaç
+    input.matches[1] = { ...input.matches[1], position: 3 };
+
+    expect(() => repos.transactions.startTournament(GUILD_A, input)).toThrow(/tutarsız/);
+    expect(tournamentStatus(tournamentId)).toBe('kayit_acik');
+    expect(
+      repos.participants.listPage(GUILD_A, tournamentId).items.every((r) => r.seed === null),
+    ).toBe(true);
+    expect(matchCount()).toBe(0);
+    expect(auditActions()).toEqual([]);
+  });
+
+  it('katılımcı olmayan oyuncu ağaca konamaz', () => {
+    const { tournamentId, players } = openTournament(4);
+    const outsider = linkedPlayer(t, 9);
+    const input = fourPlayerInput(tournamentId, players);
+    input.matches[0] = { ...input.matches[0], player2Id: outsider.id };
+
+    expect(() => repos.transactions.startTournament(GUILD_A, input)).toThrow(/uyuşmuyor/);
+    expect(tournamentStatus(tournamentId)).toBe('kayit_acik');
+    expect(matchCount()).toBe(0);
+  });
+});
+
+describe('confirmMatchResult', () => {
+  /** Başlamış 4 oyunculu turnuva. */
+  function started() {
+    const { tournamentId, players } = openTournament(4);
+    repos.transactions.startTournament(GUILD_A, fourPlayerInput(tournamentId, players));
+    const [m1, m2, final] = repos.matches.listByTournament(GUILD_A, tournamentId);
+    const [p1, p2, p3, p4] = players;
+    return { tournamentId, p1, p2, p3, p4, m1: m1.id, m2: m2.id, final: final.id };
+  }
+
+  const confirm = (input) =>
+    repos.transactions.confirmMatchResult(GUILD_A, {
+      status: 'onaylandi',
+      actorId: ORGANIZER,
+      now: T2,
+      ...input,
+    });
+
+  it('sonucu yazar, bildirimi kabul eder ve kazananı sonraki maça geçirir', () => {
+    const s = started();
+    const reportId = repos.matchReports.create(GUILD_A, {
+      matchId: s.m1,
+      reporterDiscordId: s.p1.discordId,
+      winnerId: s.p1.id,
+      winnerScore: 2,
+      loserScore: 1,
+    });
+
+    const result = confirm({
+      matchId: s.m1,
+      winnerId: s.p1.id,
+      player1Score: 2,
+      player2Score: 1,
+      reportId,
+      actorId: s.p4.discordId,
+    });
+
+    expect(result).toEqual({ ok: true, tournamentFinished: false, nextMatchId: s.final });
+    expect(repos.matches.findById(GUILD_A, s.m1)).toMatchObject({
+      status: 'onaylandi',
+      winnerId: s.p1.id,
+      player1Score: 2,
+      player2Score: 1,
+      confirmedBy: s.p4.discordId,
+      confirmedAt: T2,
+    });
+    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBe(s.p1.id);
+    expect(repos.matchReports.listByMatch(GUILD_A, s.m1)[0].status).toBe('kabul');
+    expect(auditActions()).toEqual(['turnuva_baslat', 'sonuc_onayla']);
+  });
+
+  it('final sonuçlanınca turnuva tamamlanır ve şampiyon yazılır', () => {
+    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    confirm({ matchId: s.m2, winnerId: s.p3.id, player1Score: 1, player2Score: 2 });
+    const result = confirm({
+      matchId: s.final,
+      winnerId: s.p3.id,
+      player1Score: 0,
+      player2Score: 2,
+    });
+
+    expect(result).toMatchObject({ ok: true, tournamentFinished: true, nextMatchId: null });
+    expect(repos.tournaments.findById(GUILD_A, s.tournamentId)).toMatchObject({
+      status: 'tamamlandi',
+      championPlayerId: s.p3.id,
+      finishedAt: T2,
+    });
+  });
+
+  it('ELO değişimlerini aynı işlemde kaydeder', () => {
+    const s = started();
+    confirm({
+      matchId: s.m1,
+      winnerId: s.p1.id,
+      player1Score: 2,
+      player2Score: 0,
+      ratingChanges: [
+        {
+          playerId: s.p1.id,
+          matchId: s.m1,
+          eloBefore: 1000,
+          eloAfter: 1016,
+          reason: 'mac',
+          outcome: 'win',
+        },
+        {
+          playerId: s.p4.id,
+          matchId: s.m1,
+          eloBefore: 1000,
+          eloAfter: 984,
+          reason: 'mac',
+          outcome: 'loss',
+        },
+      ],
+    });
+    expect(repos.ratings.getOrDefault(GUILD_A, s.p1.id).elo).toBe(1016);
+    expect(repos.ratings.getOrDefault(GUILD_A, s.p4.id).elo).toBe(984);
+  });
+
+  it('ELO adımı başarısız olursa maç sonucu da geri alınır', () => {
+    const s = started();
+    expect(() =>
+      confirm({
+        matchId: s.m1,
+        winnerId: s.p1.id,
+        player1Score: 2,
+        player2Score: 0,
+        ratingChanges: [
+          {
+            playerId: s.p1.id,
+            matchId: s.m1,
+            eloBefore: 1234,
+            eloAfter: 1250,
+            reason: 'mac',
+            outcome: 'win',
+          },
+        ],
+      }),
+    ).toThrow(/uyuşmazlığı/);
+
+    expect(repos.matches.findById(GUILD_A, s.m1)).toMatchObject({
+      status: 'bekliyor',
+      winnerId: null,
+    });
+    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBeNull();
+    expect(auditActions()).toEqual(['turnuva_baslat']);
+  });
+
+  it('sonuçlanmış maç ikinci kez onaylanamaz', () => {
+    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    expect(confirm({ matchId: s.m1, winnerId: s.p4.id, player1Score: 0, player2Score: 2 })).toEqual(
+      {
+        ok: false,
+        reason: 'mac_zaten_sonuclandi',
+      },
+    );
+  });
+
+  it('oyuncuları belli olmayan maç onaylanamaz; başka sunucudan maç bulunamaz', () => {
+    const s = started();
+    expect(
+      confirm({ matchId: s.final, winnerId: s.p1.id, player1Score: 2, player2Score: 0 }),
+    ).toMatchObject({ ok: false, reason: 'oyuncular_belli_degil' });
+    expect(
+      repos.transactions.confirmMatchResult(GUILD_B, {
+        matchId: s.m1,
+        winnerId: s.p1.id,
+        player1Score: 2,
+        player2Score: 0,
+        status: 'onaylandi',
+        actorId: ORGANIZER,
+      }),
+    ).toEqual({ ok: false, reason: 'mac_bulunamadi' });
+  });
+
+  it('iptal edilmiş turnuvada sonuç onaylanamaz', () => {
+    const s = started();
+    repos.tournaments.cancel(GUILD_A, s.tournamentId, null, T2);
+    expect(confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 })).toEqual(
+      { ok: false, reason: 'turnuva_devam_etmiyor' },
+    );
+  });
+
+  it('kazanan skoru küçükse veya kazanan maçın oyuncusu değilse hata verir', () => {
+    const s = started();
+    expect(() =>
+      confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 1, player2Score: 2 }),
+    ).toThrow(/skoru/);
+    expect(() =>
+      confirm({ matchId: s.m1, winnerId: s.p2.id, player1Score: 2, player2Score: 0 }),
+    ).toThrow(/oyuncularından/);
+    expect(repos.matches.findById(GUILD_A, s.m1).status).toBe('bekliyor');
+  });
+
+  it('düzeltme: yeni kazanan sonraki maçta eskisinin yerini alır', () => {
+    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 1 });
+    const result = confirm({
+      matchId: s.m1,
+      winnerId: s.p4.id,
+      player1Score: 1,
+      player2Score: 2,
+      status: 'duzeltildi',
+      reason: 'Skor yanlış girilmiş',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(repos.matches.findById(GUILD_A, s.m1)).toMatchObject({
+      status: 'duzeltildi',
+      winnerId: s.p4.id,
+    });
+    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBe(s.p4.id);
+    expect(auditActions().at(-1)).toBe('sonuc_duzelt');
+  });
+
+  it('düzeltme: sonraki maç başladıysa reddedilir', () => {
+    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    confirm({ matchId: s.m2, winnerId: s.p2.id, player1Score: 2, player2Score: 0 });
+    repos.matches.transitionStatus(GUILD_A, s.final, ['bekliyor'], 'bildirildi');
+
+    expect(
+      confirm({
+        matchId: s.m1,
+        winnerId: s.p4.id,
+        player1Score: 0,
+        player2Score: 2,
+        status: 'duzeltildi',
+      }),
+    ).toEqual({ ok: false, reason: 'sonraki_mac_basladi' });
+    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBe(s.p1.id);
+  });
+
+  it('düzeltme: final düzeltilirse şampiyon değişir', () => {
+    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    confirm({ matchId: s.m2, winnerId: s.p2.id, player1Score: 2, player2Score: 0 });
+    confirm({ matchId: s.final, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    confirm({
+      matchId: s.final,
+      winnerId: s.p2.id,
+      player1Score: 0,
+      player2Score: 2,
+      status: 'duzeltildi',
+    });
+
+    expect(repos.tournaments.findById(GUILD_A, s.tournamentId)).toMatchObject({
+      status: 'tamamlandi',
+      championPlayerId: s.p2.id,
+    });
+  });
+
+  it('sonuçlanmamış maç düzeltilemez', () => {
+    const s = started();
+    expect(
+      confirm({
+        matchId: s.m1,
+        winnerId: s.p1.id,
+        player1Score: 2,
+        player2Score: 0,
+        status: 'duzeltildi',
+      }),
+    ).toEqual({ ok: false, reason: 'mac_sonuclanmamis' });
+  });
+});
