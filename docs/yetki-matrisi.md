@@ -33,9 +33,8 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/turnuva bilgi` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/turnuva katilimcilar` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/eslesmeler` | ✅ | ✅ | ✅ | ✅ | ✅ | |
-| `/sonuc bildir` | ❌ | ❌ | 🔸 | ✅ | ✅ | Oyuncu: kendi maçı, `bekliyor`; kazanan iki oyuncudan biri olmalı |
-| `/sonuc onayla` | ❌ | ❌ | ❌ | ✅ | ✅ | `bildirildi` / `itiraz` |
-| `/sonuc duzelt` | ❌ | ❌ | ❌ | ✅ | ✅ | Sonraki maç `bekliyor` olmalı; `sebep` zorunlu |
+| `/sonuc bildir` | ❌ | ❌ | 🔸 | ✅ | ✅ | Oyuncu: kendi maçı (rakip onaylar); yönetici: maçta oynamıyorsa doğrudan kesinleşir |
+| `/sonuc duzelt` | ❌ | ❌ | ❌ | ✅ | ✅ | Bildirilmiş/itirazlı/kesinleşmiş maç; sonraki maç `bekliyor` olmalı; `sebep` zorunlu; kendi maçında ❌ |
 | `/siralama` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/gecmis` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/ayarlar kayit-kanali` | ❌ | ❌ | ❌ | ❌ | ✅ | Botun kanala yazma izni kontrol edilir |
@@ -63,6 +62,8 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 |---|---|
 | `turnuva_olustur`, `turnuva_kayit_kapat`, `turnuva_baslat`, `turnuva_iptal` (ayrıntıda `from`/`to`) | Turnuva yöneticisi |
 | `turnuva_tamamla` (final onaylanınca, `from`/`to` + şampiyon) | Sonucu onaylayan |
-| `sonuc_bildir` (yönetici), `sonuc_onayla`, `sonuc_duzelt` | Turnuva yöneticisi |
+| `sonuc_bildir`, `sonuc_itiraz` | Oyuncu |
+| `sonuc_onayla` | Onaylayan rakip veya turnuva yöneticisi |
+| `sonuc_duzelt` (sebep dahil) | Turnuva yöneticisi |
 | `ayar_degistir` | Sunucu yöneticisi |
 | `hesap_bagla`, `hesap_kaldir` | Oyuncu |
