@@ -216,6 +216,19 @@ describe('confirmMatchResult', () => {
       championPlayerId: s.p3.id,
       finishedAt: T2,
     });
+    const finished = t.db
+      .prepare(
+        "SELECT target_type, target_id, details FROM audit_log WHERE action = 'turnuva_tamamla'",
+      )
+      .all();
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({ target_type: 'tournament', target_id: s.tournamentId });
+    expect(JSON.parse(finished[0].details)).toEqual({
+      from: 'devam_ediyor',
+      to: 'tamamlandi',
+      championId: s.p3.id,
+      matchId: s.final,
+    });
   });
 
   it('ELO değişimlerini aynı işlemde kaydeder', () => {
@@ -396,6 +409,144 @@ describe('confirmMatchResult', () => {
   });
 });
 
+describe('reportMatchResult / disputeMatchResult', () => {
+  function started() {
+    const { tournamentId, players } = openTournament(4);
+    repos.transactions.startTournament(GUILD_A, fourPlayerInput(tournamentId, players));
+    const [m1, , final] = repos.matches.listByTournament(GUILD_A, tournamentId);
+    const [p1, , , p4] = players;
+    return { tournamentId, p1, p4, m1: m1.id, final: final.id };
+  }
+  const auditActions = () =>
+    t.db
+      .prepare('SELECT action FROM audit_log ORDER BY id')
+      .all()
+      .map((r) => r.action);
+
+  it('bildirim: maç bildirildi, bildirim kaydı ve denetim kaydı tek işlemde', () => {
+    const s = started();
+    const result = repos.transactions.reportMatchResult(GUILD_A, {
+      matchId: s.m1,
+      reporterDiscordId: s.p1.discordId,
+      winnerId: s.p1.id,
+      winnerScore: 2,
+      loserScore: 1,
+      now: T1,
+    });
+    expect(result.ok).toBe(true);
+    expect(repos.matches.findById(GUILD_A, s.m1).status).toBe('bildirildi');
+    expect(repos.matchReports.findById(GUILD_A, result.reportId)).toMatchObject({
+      status: 'beklemede',
+      winnerId: s.p1.id,
+      createdAt: T1,
+    });
+    expect(auditActions().at(-1)).toBe('sonuc_bildir');
+  });
+
+  it('bildirim: maç bekliyor değilse, oyuncular belli değilse veya başka sunucudaysa yazılmaz', () => {
+    const s = started();
+    const input = {
+      matchId: s.m1,
+      reporterDiscordId: s.p1.discordId,
+      winnerId: s.p1.id,
+      winnerScore: 2,
+      loserScore: 0,
+    };
+    expect(repos.transactions.reportMatchResult(GUILD_A, input).ok).toBe(true);
+    expect(repos.transactions.reportMatchResult(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'durum_uygun_degil',
+    });
+    expect(repos.transactions.reportMatchResult(GUILD_B, input)).toEqual({
+      ok: false,
+      reason: 'mac_bulunamadi',
+    });
+    expect(repos.transactions.reportMatchResult(GUILD_A, { ...input, matchId: s.final })).toEqual({
+      ok: false,
+      reason: 'oyuncular_belli_degil',
+    });
+    expect(repos.matchReports.listByMatch(GUILD_A, s.m1)).toHaveLength(1);
+  });
+
+  it('bildirim: kazanan maçın oyuncusu değilse hiçbir şey kalmaz', () => {
+    const s = started();
+    const outsider = linkedPlayer(t, 9);
+    expect(() =>
+      repos.transactions.reportMatchResult(GUILD_A, {
+        matchId: s.m1,
+        reporterDiscordId: s.p1.discordId,
+        winnerId: outsider.id,
+        winnerScore: 2,
+        loserScore: 0,
+      }),
+    ).toThrow();
+    expect(repos.matches.findById(GUILD_A, s.m1).status).toBe('bekliyor');
+  });
+
+  it('itiraz: bildirim ve maç itiraz, ters bildirim kaydedilir; ikinci itiraz işlem yapmaz', () => {
+    const s = started();
+    const { reportId } = repos.transactions.reportMatchResult(GUILD_A, {
+      matchId: s.m1,
+      reporterDiscordId: s.p1.discordId,
+      winnerId: s.p1.id,
+      winnerScore: 2,
+      loserScore: 0,
+    });
+    const input = {
+      matchId: s.m1,
+      reportId,
+      actorId: s.p4.discordId,
+      counter: {
+        reporterDiscordId: s.p4.discordId,
+        winnerId: s.p4.id,
+        winnerScore: 2,
+        loserScore: 1,
+      },
+      now: T2,
+    };
+    const result = repos.transactions.disputeMatchResult(GUILD_A, input);
+    expect(result.ok).toBe(true);
+    expect(repos.matches.findById(GUILD_A, s.m1).status).toBe('itiraz');
+    expect(repos.matchReports.listByMatch(GUILD_A, s.m1).map((r) => r.status)).toEqual([
+      'itiraz',
+      'itiraz',
+    ]);
+    expect(auditActions().at(-1)).toBe('sonuc_itiraz');
+    expect(repos.transactions.disputeMatchResult(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'durum_degisti',
+    });
+  });
+
+  it('itirazlı maç düzeltilirse ilk kesin sonuç olur; final ise turnuva tamamlanır', () => {
+    const s = started();
+    const { reportId } = repos.transactions.reportMatchResult(GUILD_A, {
+      matchId: s.m1,
+      reporterDiscordId: s.p1.discordId,
+      winnerId: s.p1.id,
+      winnerScore: 2,
+      loserScore: 0,
+    });
+    repos.transactions.disputeMatchResult(GUILD_A, {
+      matchId: s.m1,
+      reportId,
+      actorId: s.p4.discordId,
+    });
+    const result = repos.transactions.confirmMatchResult(GUILD_A, {
+      matchId: s.m1,
+      winnerId: s.p4.id,
+      player1Score: 0,
+      player2Score: 2,
+      status: 'duzeltildi',
+      actorId: ORGANIZER,
+      reason: 'itiraz çözüldü',
+    });
+    expect(result).toMatchObject({ ok: true, tournamentFinished: false });
+    expect(repos.matches.findById(GUILD_A, s.m1).status).toBe('duzeltildi');
+    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBe(s.p4.id);
+  });
+});
+
 describe('linkAccount', () => {
   const PROFILE = {
     osuUserId: 7562902,
@@ -477,9 +628,57 @@ describe('unlinkAccount', () => {
     expect(repos.transactions.unlinkAccount({ playerId: p.id })).toEqual({
       ok: true,
       osuUsername: 'oyuncu1',
+      removedFrom: [],
     });
     expect(repos.players.findById(p.id).osuUserId).toBeNull();
     expect(auditActions()).toEqual(['hesap_kaldir']);
+  });
+
+  it('başlamamış turnuvalardaki kayıtları (tüm sunucularda) siler, bitmişlere dokunmaz', () => {
+    const p = linkedPlayer(t, 1);
+    const make = (guildId, name) =>
+      repos.tournaments.create(guildId, { name, maxParticipants: 8, createdBy: ORGANIZER });
+    const open = make(GUILD_A, 'Açık');
+    const closed = make(GUILD_A, 'Kapalı');
+    const otherGuild = make(GUILD_B, 'Başka');
+    const finished = make(GUILD_A, 'Bitti');
+    for (const [guildId, id] of [
+      [GUILD_A, open],
+      [GUILD_A, closed],
+      [GUILD_B, otherGuild],
+      [GUILD_A, finished],
+    ]) {
+      repos.participants.add(guildId, id, p.id, 1, T0);
+    }
+    repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+    repos.tournaments.transitionStatus(GUILD_A, finished, 'kayit_acik', 'iptal');
+
+    const result = repos.transactions.unlinkAccount({ playerId: p.id });
+    expect(result.removedFrom).toEqual([
+      { guildId: GUILD_A, tournamentId: open },
+      { guildId: GUILD_A, tournamentId: closed },
+      { guildId: GUILD_B, tournamentId: otherGuild },
+    ]);
+    expect(repos.participants.isParticipant(GUILD_A, open, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, closed, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_B, otherGuild, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, finished, p.id)).toBe(true);
+    const details = JSON.parse(t.db.prepare('SELECT details FROM audit_log').get().details);
+    expect(details.removedFromTournaments).toEqual([open, closed, otherGuild]);
+  });
+
+  it('devam eden turnuva engeli varsa hiçbir kayıt silinmez', () => {
+    const { tournamentId: ongoing, players } = openTournament(2);
+    const waiting = repos.tournaments.create(GUILD_A, {
+      name: 'Bekleyen',
+      maxParticipants: 8,
+      createdBy: ORGANIZER,
+    });
+    repos.participants.add(GUILD_A, waiting, players[0].id, 1, T0);
+    repos.tournaments.transitionStatus(GUILD_A, ongoing, 'kayit_acik', 'devam_ediyor');
+
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id }).ok).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, waiting, players[0].id)).toBe(true);
   });
 
   it('bağlı değilse veya oyuncu yoksa reddeder', () => {
@@ -504,5 +703,87 @@ describe('unlinkAccount', () => {
   it('kaydı açık veya tamamlanmış turnuva engel değildir', () => {
     const { players } = openTournament(2);
     expect(repos.transactions.unlinkAccount({ playerId: players[0].id }).ok).toBe(true);
+  });
+});
+
+describe('transitionTournament', () => {
+  const audit = () =>
+    t.db.prepare('SELECT guild_id, action, target_id, details FROM audit_log').all();
+
+  it('durumu değiştirir ve from/to ile denetim kaydı yazar', () => {
+    const { tournamentId } = openTournament(2);
+    const result = repos.transactions.transitionTournament(GUILD_A, {
+      tournamentId,
+      from: 'kayit_acik',
+      to: 'kayit_kapali',
+      actorId: ORGANIZER,
+      action: 'turnuva_kayit_kapat',
+      details: { participantCount: 2 },
+    });
+    expect(result).toEqual({ ok: true });
+    expect(repos.tournaments.findById(GUILD_A, tournamentId).status).toBe('kayit_kapali');
+    expect(audit()).toEqual([
+      {
+        guild_id: GUILD_A,
+        action: 'turnuva_kayit_kapat',
+        target_id: tournamentId,
+        details: JSON.stringify({ from: 'kayit_acik', to: 'kayit_kapali', participantCount: 2 }),
+      },
+    ]);
+  });
+
+  it('durum beklenen değilse veya başka sunucudansa hiçbir şey yazmaz', () => {
+    const { tournamentId } = openTournament(2);
+    const input = {
+      tournamentId,
+      from: 'kayit_kapali',
+      to: 'devam_ediyor',
+      actorId: ORGANIZER,
+      action: 'turnuva_baslat',
+    };
+    expect(repos.transactions.transitionTournament(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'durum_degisti',
+    });
+    expect(
+      repos.transactions.transitionTournament(GUILD_B, { ...input, from: 'kayit_acik' }).ok,
+    ).toBe(false);
+    expect(repos.tournaments.findById(GUILD_A, tournamentId).status).toBe('kayit_acik');
+    expect(audit()).toEqual([]);
+  });
+});
+
+describe('cancelTournament', () => {
+  it('iptal eder, sebebi saklar ve önceki durumla denetim kaydı yazar', () => {
+    const { tournamentId } = openTournament(2);
+    const result = repos.transactions.cancelTournament(GUILD_A, {
+      tournamentId,
+      actorId: ORGANIZER,
+      reason: 'Yetersiz katılım',
+    });
+    expect(result).toEqual({ ok: true, from: 'kayit_acik' });
+    const tournament = repos.tournaments.findById(GUILD_A, tournamentId);
+    expect(tournament).toMatchObject({ status: 'iptal', cancelReason: 'Yetersiz katılım' });
+    expect(tournament.finishedAt).not.toBeNull();
+    expect(repos.participants.count(GUILD_A, tournamentId)).toBe(2); // kayıtlar korunur
+    const row = t.db.prepare('SELECT action, details FROM audit_log').get();
+    expect(row.action).toBe('turnuva_iptal');
+    expect(JSON.parse(row.details)).toEqual({
+      from: 'kayit_acik',
+      to: 'iptal',
+      reason: 'Yetersiz katılım',
+    });
+  });
+
+  it('bitmiş, iptal edilmiş veya başka sunucudaki turnuvada hiçbir şey yazmaz', () => {
+    const { tournamentId } = openTournament(2);
+    const input = { tournamentId, actorId: ORGANIZER, reason: 'x' };
+    expect(repos.transactions.cancelTournament(GUILD_B, input).ok).toBe(false);
+    repos.transactions.cancelTournament(GUILD_A, input);
+    expect(repos.transactions.cancelTournament(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'iptal_edilemez',
+    });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n).toBe(1);
   });
 });

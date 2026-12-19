@@ -10,6 +10,7 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
+import { refreshAnnouncement } from '../lib/announcements.js';
 import { CONFIRM_TIMEOUT_MS, EMOJI } from '../lib/constants.js';
 import {
   accountLinkedEmbed,
@@ -138,7 +139,9 @@ async function dogrula(interaction, ctx) {
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  */
 async function kaldir(interaction, ctx) {
-  const { osuUsername } = ctx.account.prepareUnlink({ discordId: interaction.user.id });
+  const { osuUsername, unstartedCount } = ctx.account.prepareUnlink({
+    discordId: interaction.user.id,
+  });
   const ownerId = interaction.user.id;
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -159,6 +162,9 @@ async function kaldir(interaction, ctx) {
         [
           `**${escapeMarkdown(osuUsername)}** hesabının bağlantısı kaldırılacak.`,
           'ELO puanın ve maç geçmişin **silinmez**.',
+          ...(unstartedCount > 0
+            ? [`Henüz başlamamış **${unstartedCount}** turnuvadaki kaydın **silinecek**.`]
+            : []),
           'Bağlantı olmadan yeni turnuvalara katılamazsın; istediğin zaman `/hesap bagla` ile yeniden bağlayabilirsin.',
           '',
           'Bu onay **5 dakika** geçerlidir.',
@@ -208,19 +214,32 @@ async function checkConfirmation(interaction, ownerId) {
 async function kaldirOnayla(interaction, ctx, ownerId) {
   if (!(await checkConfirmation(interaction, ownerId))) return;
   let embed;
+  let leftTournaments = [];
   try {
-    const { osuUsername } = ctx.account.unlink({ discordId: interaction.user.id });
-    logger.info({ userId: interaction.user.id }, 'osu! hesap bağlantısı kaldırıldı');
-    embed = successEmbed(
-      'osu! bağlantın kaldırıldı',
-      `**${escapeMarkdown(osuUsername)}** artık Discord hesabına bağlı değil. ELO ve maç geçmişin korundu.\n` +
-        'Yeniden bağlamak için `/hesap bagla` kullanabilirsin.',
+    const result = ctx.account.unlink({ discordId: interaction.user.id });
+    leftTournaments = result.leftTournaments;
+    logger.info(
+      { userId: interaction.user.id, leftTournaments: leftTournaments.length },
+      'osu! hesap bağlantısı kaldırıldı',
     );
+    const lines = [
+      `**${escapeMarkdown(result.osuUsername)}** artık Discord hesabına bağlı değil. ELO ve maç geçmişin korundu.`,
+    ];
+    if (leftTournaments.length > 0) {
+      lines.push(`Başlamamış **${leftTournaments.length}** turnuvadaki kaydın silindi.`);
+    }
+    lines.push('Yeniden bağlamak için `/hesap bagla` kullanabilirsin.');
+    embed = successEmbed('osu! bağlantın kaldırıldı', lines.join('\n'));
   } catch (error) {
     if (!(error instanceof UserError)) throw error;
     embed = errorEmbed(error.what, error.next);
   }
   await interaction.update({ embeds: [embed], components: [], allowedMentions: NO_MENTIONS });
+
+  // Ayrıldığı turnuvaların duyurularındaki sayı güncellenir (hata olursa yalnızca günlüğe yazılır).
+  for (const { tournament, participantCount } of leftTournaments) {
+    await refreshAnnouncement(interaction, tournament, participantCount);
+  }
 }
 
 /**

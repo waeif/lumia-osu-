@@ -20,6 +20,16 @@ describe('loadCommands', () => {
     await expect(loadCommands(fixture('commands-bad-buttons'))).rejects.toThrow('a.js: "buttons"');
   });
 
+  it('modals fonksiyonlardan oluşmuyorsa reddeder', async () => {
+    await expect(loadCommands(fixture('commands-bad-modals'))).rejects.toThrow('a.js: "modals"');
+  });
+
+  it('autocomplete fonksiyon değilse reddeder', async () => {
+    await expect(loadCommands(fixture('commands-bad-autocomplete'))).rejects.toThrow(
+      'a.js: "autocomplete"',
+    );
+  });
+
   it('aynı adlı iki komutu reddeder', async () => {
     await expect(loadCommands(fixture('commands-duplicate'))).rejects.toThrow('/ayni');
   });

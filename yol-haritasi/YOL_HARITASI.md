@@ -6,7 +6,7 @@
 
 ## Proje Özeti
 
-Lumia, osu! oyuncuları için Discord üzerinden çalışan bir turnuva yönetimi ve rekabetçi eşleştirme botudur. Oyuncular osu! hesaplarını bağlar, turnuvalara katılır, tek eleme usulü eşleşir; sonuçlar onaylanır, ELO benzeri puan güncellenir ve sıralama Discord'da gösterilir.
+Lumia, osu! oyuncuları için Discord ve osu! içinde çalışan bir rekabetçi eşleştirme ve turnuva botudur. Oyuncular osu! hesaplarını bağlar, Discord'da `/eslestir` ile 1v1 veya 2v2 kuyruğuna girer ve ELO'su yakın rakiplerle eşleşir. Lumia osu!'da lobi açar; oyuncular ELO'ya yakın mappool'lardan birini oylar, roll ile ilk seçimi belirler, ban/pick yapar; skorlar osu!'dan okunur ve ELO güncellenir (RomAI mantığı). Ayrıca tek eleme turnuvaları da düzenlenebilir.
 
 **Kapsam sınırı:** İlk sürüm yalnızca Discord botudur. Web sitesi / web paneli yoktur.
 
@@ -20,14 +20,14 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 2 | [faz-2.md](faz-2.md) | Proje altyapısı: Node.js, discord.js, komut sistemi | ✅ |
 | 3 | [faz-3.md](faz-3.md) | Veritabanı: SQLite tabloları ve veri katmanı | ✅ |
 | 4 | [faz-4.md](faz-4.md) | osu! API v2 entegrasyonu ve hesap bağlama | ✅ |
-| 5 | [faz-5.md](faz-5.md) | Turnuva modülü: oluşturma, kayıt, başlatma | ⬜ |
-| 6 | [faz-6.md](faz-6.md) | Eşleşme ve sonuç sistemi (tek eleme) | ⬜ |
-| 7 | [faz-7.md](faz-7.md) | ELO puanlama ve oyuncu sıralaması | ⬜ |
-| 8 | [faz-8.md](faz-8.md) | Yetkilendirme, hata yönetimi ve testler | ⬜ |
-| 9 | [faz-9.md](faz-9.md) | İstatistik ve maç geçmişi komutları | ⬜ |
+| 5 | [faz-5.md](faz-5.md) | Turnuva modülü: oluşturma, kayıt, başlatma (+ ağaç üretimi) | ✅ (Discord denemesi bekleniyor) |
+| 6 | [faz-6.md](faz-6.md) | Turnuva sonuç sistemi, organizatörsüz yönetim | ✅ (Discord denemesi bekleniyor) |
+| 7 | [faz-7.md](faz-7.md) | ELO puanlama, sıralama ve eşleştirme kuyruğu (1v1/2v2) | ⬜ |
+| 8 | [faz-8.md](faz-8.md) | Mappool'lar ve osu! lobisi (IRC): lobi, havuz oylaması, roll | ⬜ |
+| 9 | [faz-9.md](faz-9.md) | Ban/pick, otomatik skor ve sonuç; yetki, hata, testler | ⬜ |
 | 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
 
-Faz 1–8 ve Faz 10, proje önerisindeki 9 geliştirme aşamasıyla aynı sıradadır. Faz 9, önerideki "zaman kalırsa" listesinden alınan istatistik özelliğidir; barındırmadan önce yapılır ki canlı demoda gösterilebilsin.
+> **Plan değişikliği (19.12.2026):** Faz 5 sırasında ana özellik RomAI mantığında eşleştirme kuyruğu ve osu! lobi otomasyonu olarak değiştirildi. Faz 1–5 olduğu gibi korundu; kalan işler Faz 6–10'a sığdırıldı. Eski Faz 8'in (yetki/hata/test) kalan maddeleri Faz 9'a, eski Faz 9'un istatistik komutları "Zaman Kalırsa" listesine taşındı. Organizatör rolü kaldırılıyor (Faz 6): turnuvayı açan kişi ve sunucu yöneticileri yönetir.
 
 ## Fazlar Arası Bağımlılık
 
@@ -35,7 +35,7 @@ Faz 1–8 ve Faz 10, proje önerisindeki 9 geliştirme aşamasıyla aynı sırad
 Faz 1 → Faz 2 → Faz 3 → Faz 4 → Faz 5 → Faz 6 → Faz 7 → Faz 8 → Faz 9 → Faz 10
 ```
 
-Faz 8'deki yetki ve hata kuralları baştan uygulanır; Faz 8 bunları **tamamlar ve test eder**.
+Yetki ve hata kuralları baştan uygulanır; Faz 9 bunları **tamamlar ve test eder**.
 
 ## Teslim İçin Zorunlu Kapsam (proje önerisi §5)
 
@@ -43,16 +43,17 @@ Faz 8'deki yetki ve hata kuralları baştan uygulanır; Faz 8 bunları **tamamla
 2. Oyuncu kaydı ve osu! hesap bağlama → Faz 4
 3. Kalıcı veri saklama → Faz 3
 4. Turnuva oluşturma ve katılımcı kaydı → Faz 5
-5. Tek eleme eşleşmeleri → Faz 6
-6. Maç sonucu kaydetme ve turnuvayı ilerletme → Faz 6
+5. Tek eleme eşleşmeleri → Faz 5 (ağaç), Faz 6
+6. Maç sonucu kaydetme ve turnuvayı ilerletme → Faz 6 (turnuva), Faz 9 (lobiden otomatik)
 7. Temel ELO puanlama ve sıralama → Faz 7
-8. Yetkilendirme, hata yönetimi, temel testler → Faz 8
+8. Yetkilendirme, hata yönetimi, temel testler → her fazda; Faz 9'da tamamlanır
 
 ## Zaman Kalırsa (Faz 10 sonrası — zorunlu kapsam bitmeden başlanmaz)
 
 - [ ] Takım turnuvası formatları
-- [ ] Mappool yönetim araçları
-- [ ] Performansa dayalı ayrıntılı eşleştirme
+- [ ] 2v2'de arkadaşla birlikte kuyruğa girme (parti)
+- [ ] İstatistik komutları (eski Faz 9): `/istatistik`, `/kafa-kafaya`, `/sunucu-istatistik`
+- [ ] Sunucular arası ortak kuyruk
 - [ ] Çift eleme / round robin gibi ek formatlar
 
 ## Her Faz Dosyasının Şablonu

@@ -3,6 +3,7 @@
  * tournaments tablosuyla birleştirilerek (tournaments.guild_id) uygulanır.
  */
 import { normalizePage } from '../pagination.js';
+import { STARTING_ELO } from './ratingRepository.js';
 
 /**
  * Katılım denemesinin sonucu:
@@ -22,6 +23,7 @@ import { normalizePage } from '../pagination.js';
  * @property {string | null} osuCountryCode
  * @property {number | null} seed
  * @property {number | null} osuRankAtJoin
+ * @property {number} elo Bu sunucudaki ELO (kaydı yoksa başlangıç değeri)
  * @property {string} joinedAt
  */
 
@@ -59,7 +61,8 @@ export function createParticipantRepository(db) {
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
      WHERE t.guild_id = ? AND p.tournament_id = ? AND p.player_id = ?`);
-  // Seribaşı atanmışsa ona göre, değilse katılırken alınan rank'a göre, en sonda katılma zamanı.
+  // Sıra: seribaşı (turnuva başladıysa) → bu sunucudaki ELO (yüksekten düşüğe; ELO kaydı yoksa
+  // başlangıç değeri) → katılırken alınan osu! rank'ı → katılma zamanı. Tek JOIN'li sorgu (N+1 yok).
   const selectPage = db.prepare(`
     SELECT p.player_id        AS playerId,
            pl.discord_id      AS discordId,
@@ -67,21 +70,26 @@ export function createParticipantRepository(db) {
            pl.osu_country_code AS osuCountryCode,
            p.seed,
            p.osu_rank_at_join AS osuRankAtJoin,
+           COALESCE(r.elo, ${STARTING_ELO}) AS elo,
            p.joined_at        AS joinedAt
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
      WHERE t.guild_id = @guildId AND p.tournament_id = @tournamentId
-     ORDER BY p.seed ASC NULLS LAST, p.osu_rank_at_join ASC NULLS LAST, p.joined_at ASC, p.player_id ASC
+     ORDER BY p.seed ASC NULLS LAST, elo DESC, p.osu_rank_at_join ASC NULLS LAST,
+              p.joined_at ASC, p.player_id ASC
      LIMIT @limit OFFSET @offset`);
   const selectForSeeding = db.prepare(`
     SELECT p.player_id        AS playerId,
            pl.osu_rank        AS osuRank,
            p.osu_rank_at_join AS osuRankAtJoin,
+           COALESCE(r.elo, ${STARTING_ELO}) AS elo,
            p.joined_at        AS joinedAt
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
      WHERE t.guild_id = ? AND p.tournament_id = ?
      ORDER BY p.joined_at ASC, p.player_id ASC`);
   const selectTournamentsOfPlayer = db.prepare(`
@@ -92,6 +100,14 @@ export function createParticipantRepository(db) {
        AND t.status IN (SELECT value FROM json_each(@statuses))
      ORDER BY t.created_at DESC, t.id DESC
      LIMIT 25`);
+
+  const selectUnstartedOfPlayer = db.prepare(`
+    SELECT t.guild_id AS guildId, t.id AS tournamentId
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE p.player_id = @playerId
+       AND t.status IN (SELECT value FROM json_each(@leavable))
+     ORDER BY t.id`);
 
   const selectOngoingCountOfPlayer = db.prepare(`
     SELECT COUNT(*) AS count
@@ -129,19 +145,23 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * Oyuncuyu turnuvadan çıkarır; yalnızca turnuva başlamadıysa.
+     * Oyuncuyu turnuvadan çıkarır; yalnızca turnuvanın durumu `statuses` içindeyse.
+     * Durum kontrolü ve silme tek SQL ifadesindedir: arada durum değişirse silinmez.
      * @param {string} guildId
      * @param {number} tournamentId
      * @param {number} playerId
-     * @returns {boolean} false: kayıtlı değil, turnuva başlamış/bitmiş veya bu sunucuda yok
+     * @param {import('./tournamentRepository.js').TournamentStatus[]} [statuses]
+     *   Varsayılan: başlamamış turnuvalar (`kayit_acik`, `kayit_kapali`). Oyuncunun kendi
+     *   isteğiyle ayrılması `['kayit_acik']` ile çağrılır.
+     * @returns {boolean} false: kayıtlı değil, durum uygun değil veya turnuva bu sunucuda yok
      */
-    remove(guildId, tournamentId, playerId) {
+    remove(guildId, tournamentId, playerId, statuses = LEAVABLE_STATUSES) {
       return (
         deleteParticipant.run({
           guildId,
           tournamentId,
           playerId,
-          leavable: JSON.stringify(LEAVABLE_STATUSES),
+          leavable: JSON.stringify(statuses),
         }).changes === 1
       );
     },
@@ -166,7 +186,7 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * `/turnuva katilimcilar`: oyuncu bilgileriyle tek sorguda, sayfalı.
+     * `/turnuva katilimcilar`: oyuncu bilgileri ve sunucu ELO'suyla tek sorguda, sayfalı.
      * @param {string} guildId
      * @param {number} tournamentId
      * @param {import('../pagination.js').PageOptions} [options]
@@ -179,10 +199,11 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * Turnuva başlarken seribaşı hesaplamak için tüm katılımcılar (güncel osu! rank'ı ile).
+     * Turnuva başlarken seribaşı hesaplamak için tüm katılımcılar (bu sunucudaki ELO ve güncel
+     * osu! rank'ı ile).
      * @param {string} guildId
      * @param {number} tournamentId
-     * @returns {{ playerId: number, osuRank: number | null, osuRankAtJoin: number | null, joinedAt: string }[]}
+     * @returns {{ playerId: number, osuRank: number | null, osuRankAtJoin: number | null, elo: number, joinedAt: string }[]}
      */
     listForSeeding(guildId, tournamentId) {
       return selectForSeeding.all(guildId, tournamentId);
@@ -212,6 +233,17 @@ export function createParticipantRepository(db) {
      */
     countOngoingTournamentsOfPlayer(playerId) {
       return selectOngoingCountOfPlayer.get(playerId).count;
+    },
+
+    /**
+     * Oyuncunun TÜM sunuculardaki başlamamış (`kayit_acik`, `kayit_kapali`) turnuva kayıtları.
+     * Yalnızca hesap kaldırma işleminde, kayıtları silmek ve duyuruları güncellemek için kullanılır;
+     * sonuç kullanıcıya başka sunucunun bilgisi olarak gösterilmez.
+     * @param {number} playerId
+     * @returns {{ guildId: string, tournamentId: number }[]}
+     */
+    listUnstartedOfPlayer(playerId) {
+      return selectUnstartedOfPlayer.all({ playerId, leavable: JSON.stringify(LEAVABLE_STATUSES) });
     },
   };
 }

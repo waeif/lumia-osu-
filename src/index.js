@@ -6,13 +6,17 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { ConfigError, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
+import { handleAutocomplete } from './interactions/autocompleteHandler.js';
 import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
+import { handleModal } from './interactions/modalHandler.js';
 import { loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
+import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
+import { createTournamentService } from './services/tournamentService.js';
 
 let config;
 try {
@@ -53,6 +57,8 @@ const commandContext = Object.freeze({
   osuApi,
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
+  tournaments: createTournamentService({ repos: database.repos, osuApi }),
+  results: createMatchResultService({ repos: database.repos }),
 });
 
 const commands = await loadCommands();
@@ -76,8 +82,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await handleCommand(interaction, commands, commandContext);
   } else if (interaction.isButton()) {
     await handleButton(interaction, commands, commandContext);
+  } else if (interaction.isModalSubmit()) {
+    await handleModal(interaction, commands, commandContext);
+  } else if (interaction.isAutocomplete()) {
+    await handleAutocomplete(interaction, commands, commandContext);
   }
-  // Menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
+  // Seçim menüleri gerekirse sonraki görevlerde eklenecek.
 });
 
 client.on(Events.Error, (error) => logger.error({ err: error }, 'Discord istemci hatası'));

@@ -39,7 +39,8 @@
  * @property {number} winnerId
  * @property {number} player1Score
  * @property {number} player2Score
- * @property {'onaylandi' | 'duzeltildi'} status onaylandi: ilk sonuç; duzeltildi: organizatör düzeltmesi
+ * @property {'onaylandi' | 'duzeltildi'} status onaylandi: ilk sonuç; duzeltildi: turnuva yöneticisinin
+ *   düzeltmesi (kesinleşmiş maçta veya bildirilmiş/itirazlı maçta)
  * @property {string} actorId Onaylayan/düzelten kişi
  * @property {number | null} [reportId] Kabul edilen bildirim (varsa)
  * @property {string | null} [reason] Düzeltme sebebi (denetim kaydına yazılır)
@@ -56,6 +57,16 @@
  * @property {number} playerId
  * @property {import('./repositories/playerRepository.js').OsuProfile} profile Doğrulanmış profil
  * @property {string} [now]
+ */
+
+/**
+ * @typedef {object} TransitionInput
+ * @property {number} tournamentId
+ * @property {import('./repositories/tournamentRepository.js').TournamentStatus} from
+ * @property {import('./repositories/tournamentRepository.js').TournamentStatus} to
+ * @property {string} actorId İşlemi yapan organizatör
+ * @property {string} action Denetim kaydı eylemi (ör. "turnuva_kayit_kapat")
+ * @property {Record<string, unknown>} [details] Denetim kaydına eklenecek ek bilgi
  */
 
 /**
@@ -89,6 +100,28 @@ function assertValidBracket(matches) {
     }
   }
 }
+
+/** Kesinleşmiş (kazananı sonraki maça yazılmış) maç durumları; `bay` buraya girmez (düzeltilemez). */
+const FINAL_STATUSES = new Set(['onaylandi', 'duzeltildi']);
+
+/**
+ * @typedef {object} ReportResultInput
+ * @property {number} matchId
+ * @property {string} reporterDiscordId Bildiren oyuncu
+ * @property {number} winnerId
+ * @property {number} winnerScore
+ * @property {number} loserScore
+ * @property {string} [now]
+ */
+
+/**
+ * @typedef {object} DisputeInput
+ * @property {number} matchId
+ * @property {number} reportId İtiraz edilen bildirim
+ * @property {string} actorId İtiraz eden rakip
+ * @property {Omit<ReportResultInput, 'matchId' | 'now'> | null} [counter] Ters bildirim (rakibin kendi sonucu)
+ * @property {string} [now]
+ */
 
 /**
  * @param {import('better-sqlite3').Database} db
@@ -153,6 +186,7 @@ export function createTransactions(db, repos) {
     const now = input.now ?? new Date().toISOString();
 
     // 1) Durum: yalnızca kayıt aşamasındaki turnuva başlar (çift tıklamada ikincisi burada durur).
+    const previousStatus = repos.tournaments.findById(guildId, tournamentId)?.status ?? null;
     const started = repos.tournaments.transitionStatus(
       guildId,
       tournamentId,
@@ -226,7 +260,13 @@ export function createTransactions(db, repos) {
       action: 'turnuva_baslat',
       targetType: 'tournament',
       targetId: tournamentId,
-      details: { participants: participantIds.size, matches: matches.length, rounds },
+      details: {
+        from: previousStatus,
+        to: 'devam_ediyor',
+        participants: participantIds.size,
+        matches: matches.length,
+        rounds,
+      },
     });
 
     return { ok: true, matchIds };
@@ -263,10 +303,15 @@ export function createTransactions(db, repos) {
         return { ok: false, reason: 'turnuva_devam_etmiyor' };
       }
     } else if (status === 'duzeltildi') {
-      if (!['onaylandi', 'duzeltildi'].includes(match.status)) {
+      // Bildirilmiş/itirazlı maç da düzeltilebilir (yönetici itirazı kendi sonucuyla çözer):
+      // bu ilk kesin sonuç sayılır, final ise turnuva tamamlanır.
+      if (!['bildirildi', 'itiraz', 'onaylandi', 'duzeltildi'].includes(match.status)) {
         return { ok: false, reason: 'mac_sonuclanmamis' };
       }
-      if (!['devam_ediyor', 'tamamlandi'].includes(match.tournamentStatus)) {
+      const allowed = FINAL_STATUSES.has(match.status)
+        ? ['devam_ediyor', 'tamamlandi']
+        : ['devam_ediyor'];
+      if (!allowed.includes(match.tournamentStatus)) {
         return { ok: false, reason: 'turnuva_devam_etmiyor' };
       }
       if (match.nextMatchId !== null && match.nextStatus !== 'bekliyor') {
@@ -305,7 +350,7 @@ export function createTransactions(db, repos) {
         playerId: winnerId,
       });
       if (placed.changes !== 1) throw new Error('Kazanan sonraki maça yazılamadı');
-    } else if (status === 'onaylandi') {
+    } else if (!FINAL_STATUSES.has(match.status)) {
       if (
         finishTournament.run({ guildId, tournamentId: match.tournamentId, winnerId, now })
           .changes !== 1
@@ -339,6 +384,19 @@ export function createTransactions(db, repos) {
       },
     });
 
+    // Turnuva bittiyse durum değişikliği turnuvanın kendisine de yazılır (Faz 5: her durum
+    // değişikliği denetlenir).
+    if (tournamentFinished) {
+      repos.audit.log({
+        guildId,
+        actorId,
+        action: 'turnuva_tamamla',
+        targetType: 'tournament',
+        targetId: match.tournamentId,
+        details: { from: 'devam_ediyor', to: 'tamamlandi', championId: winnerId, matchId },
+      });
+    }
+
     return { ok: true, tournamentFinished, nextMatchId: match.nextMatchId };
   }
 
@@ -371,13 +429,18 @@ export function createTransactions(db, repos) {
 
   /**
    * @param {{ playerId: number }} input
-   * @returns {SimpleResult & { osuUsername?: string }}
+   * @returns {SimpleResult & { osuUsername?: string, removedFrom?: { guildId: string, tournamentId: number }[] }}
    */
   function unlinkAccountTx({ playerId }) {
     const player = repos.players.findById(playerId);
     if (!player || player.osuUserId === null) return { ok: false, reason: 'bagli_degil' };
     if (repos.participants.countOngoingTournamentsOfPlayer(playerId) > 0) {
       return { ok: false, reason: 'devam_eden_turnuva' };
+    }
+    // Başlamamış turnuvalardaki kayıtlar silinir: bağlı hesabı olmayan oyuncu turnuvada kalmaz.
+    const removedFrom = repos.participants.listUnstartedOfPlayer(playerId);
+    for (const { guildId, tournamentId } of removedFrom) {
+      repos.participants.remove(guildId, tournamentId, playerId);
     }
     repos.players.unlinkOsuAccount(playerId);
     repos.audit.log({
@@ -386,15 +449,174 @@ export function createTransactions(db, repos) {
       action: 'hesap_kaldir',
       targetType: 'player',
       targetId: playerId,
-      details: { osuUserId: player.osuUserId, osuUsername: player.osuUsername },
+      details: {
+        osuUserId: player.osuUserId,
+        osuUsername: player.osuUsername,
+        removedFromTournaments: removedFrom.map((r) => r.tournamentId),
+      },
     });
-    return { ok: true, osuUsername: player.osuUsername };
+    return { ok: true, osuUsername: player.osuUsername, removedFrom };
   }
 
+  /**
+   * @param {string} guildId
+   * @param {import('./repositories/tournamentRepository.js').NewTournament} data
+   * @param {number} [maxActivePerCreator] Kişi başı bitmemiş turnuva sınırı
+   * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' | 'aktif_turnuva_var' }}
+   */
+  function createTournamentTx(guildId, data, maxActivePerCreator = Infinity) {
+    // Sınır aynı transaction'da kontrol edilir: art arda iki form gönderimi sınırı aşamaz.
+    if (repos.tournaments.countActiveByCreator(guildId, data.createdBy) >= maxActivePerCreator) {
+      return { ok: false, reason: 'aktif_turnuva_var' };
+    }
+    const tournamentId = repos.tournaments.create(guildId, data);
+    if (tournamentId === null) return { ok: false, reason: 'ad_kullaniliyor' };
+    repos.audit.log({
+      guildId,
+      actorId: data.createdBy,
+      action: 'turnuva_olustur',
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: {
+        name: data.name,
+        maxParticipants: data.maxParticipants,
+        bestOf: data.bestOf ?? 1,
+        rankMin: data.rankMin ?? null,
+        rankMax: data.rankMax ?? null,
+      },
+    });
+    return { ok: true, tournamentId };
+  }
+
+  const selectMatchForReport = db.prepare(`
+    SELECT m.status, m.player1_id AS player1Id, m.player2_id AS player2Id,
+           t.status AS tournamentStatus
+      FROM matches m
+      JOIN tournaments t ON t.id = m.tournament_id
+     WHERE m.guild_id = ? AND m.id = ?`);
+
+  /**
+   * @param {string} guildId
+   * @param {ReportResultInput} input
+   * @returns {{ ok: true, reportId: number } | { ok: false, reason: 'mac_bulunamadi' | 'turnuva_devam_etmiyor' | 'oyuncular_belli_degil' | 'durum_uygun_degil' }}
+   */
+  function reportMatchResultTx(guildId, input) {
+    const { matchId, reporterDiscordId, winnerId, winnerScore, loserScore } = input;
+    const now = input.now ?? new Date().toISOString();
+    const match = selectMatchForReport.get(guildId, matchId);
+    if (!match) return { ok: false, reason: 'mac_bulunamadi' };
+    if (match.tournamentStatus !== 'devam_ediyor')
+      return { ok: false, reason: 'turnuva_devam_etmiyor' };
+    if (match.player1Id === null || match.player2Id === null) {
+      return { ok: false, reason: 'oyuncular_belli_degil' };
+    }
+    if (!repos.matches.transitionStatus(guildId, matchId, ['bekliyor'], 'bildirildi')) {
+      return { ok: false, reason: 'durum_uygun_degil' };
+    }
+    const reportId = repos.matchReports.create(
+      guildId,
+      { matchId, reporterDiscordId, winnerId, winnerScore, loserScore },
+      now,
+    );
+    if (reportId === null) throw new Error('Kazanan maçın oyuncularından biri olmalı');
+    repos.audit.log({
+      guildId,
+      actorId: reporterDiscordId,
+      action: 'sonuc_bildir',
+      targetType: 'match',
+      targetId: matchId,
+      details: { reportId, winnerId, score: `${winnerScore}-${loserScore}` },
+    });
+    return { ok: true, reportId };
+  }
+
+  /**
+   * @param {string} guildId
+   * @param {DisputeInput} input
+   * @returns {{ ok: true, counterReportId: number | null } | { ok: false, reason: 'durum_degisti' }}
+   */
+  function disputeMatchResultTx(guildId, { matchId, reportId, actorId, counter = null, now }) {
+    const at = now ?? new Date().toISOString();
+    const report = repos.matchReports.findById(guildId, reportId);
+    if (!report || report.matchId !== matchId || report.status !== 'beklemede') {
+      return { ok: false, reason: 'durum_degisti' };
+    }
+    if (!repos.matches.transitionStatus(guildId, matchId, ['bildirildi'], 'itiraz')) {
+      return { ok: false, reason: 'durum_degisti' };
+    }
+    repos.matchReports.setStatus(guildId, reportId, ['beklemede'], 'itiraz', actorId, at);
+    let counterReportId = null;
+    if (counter) {
+      counterReportId = repos.matchReports.create(guildId, { matchId, ...counter }, at);
+      if (counterReportId === null) throw new Error('Kazanan maçın oyuncularından biri olmalı');
+      repos.matchReports.setStatus(guildId, counterReportId, ['beklemede'], 'itiraz', actorId, at);
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'sonuc_itiraz',
+      targetType: 'match',
+      targetId: matchId,
+      details: {
+        reportId,
+        counterReportId,
+        counterScore: counter ? `${counter.winnerScore}-${counter.loserScore}` : null,
+        counterWinnerId: counter?.winnerId ?? null,
+      },
+    });
+    return { ok: true, counterReportId };
+  }
+
+  const reportMatchResult = db.transaction(reportMatchResultTx);
+  const disputeMatchResult = db.transaction(disputeMatchResultTx);
   const startTournament = db.transaction(startTournamentTx);
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
   const linkAccount = db.transaction(linkAccountTx);
   const unlinkAccount = db.transaction(unlinkAccountTx);
+  /**
+   * @param {string} guildId
+   * @param {TransitionInput} input
+   * @returns {{ ok: true } | { ok: false, reason: 'durum_degisti' }}
+   */
+  function transitionTournamentTx(guildId, { tournamentId, from, to, actorId, action, details }) {
+    if (!repos.tournaments.transitionStatus(guildId, tournamentId, from, to)) {
+      return { ok: false, reason: 'durum_degisti' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action,
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: { from, to, ...details },
+    });
+    return { ok: true };
+  }
+
+  /**
+   * @param {string} guildId
+   * @param {{ tournamentId: number, actorId: string, reason: string, now?: string }} input
+   * @returns {{ ok: true, from: string } | { ok: false, reason: 'iptal_edilemez' }}
+   */
+  function cancelTournamentTx(guildId, { tournamentId, actorId, reason, now }) {
+    const before = repos.tournaments.findById(guildId, tournamentId);
+    if (!before || !repos.tournaments.cancel(guildId, tournamentId, reason, now)) {
+      return { ok: false, reason: 'iptal_edilemez' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'turnuva_iptal',
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: { from: before.status, to: 'iptal', reason },
+    });
+    return { ok: true, from: before.status };
+  }
+
+  const createTournament = db.transaction(createTournamentTx);
+  const cancelTournament = db.transaction(cancelTournamentTx);
+  const transitionTournament = db.transaction(transitionTournamentTx);
 
   return {
     /**
@@ -418,6 +640,29 @@ export function createTransactions(db, repos) {
     },
 
     /**
+     * Oyuncunun sonuç bildirimi: maç `bekliyor → bildirildi`, bildirim kaydı ve denetim kaydı.
+     * Kimin bildirebileceği ve skorun BO'ya uygunluğu servis katmanında kontrol edilir.
+     * Başarısızlık nedenleri: `mac_bulunamadi`, `turnuva_devam_etmiyor`, `oyuncular_belli_degil`,
+     * `durum_uygun_degil` (maç artık `bekliyor` değil: ör. rakip aynı anda bildirdi).
+     * @param {string} guildId
+     * @param {ReportResultInput} input
+     */
+    reportMatchResult(guildId, input) {
+      return reportMatchResult.immediate(guildId, input);
+    },
+
+    /**
+     * Rakibin itirazı: bildirim ve maç `itiraz` olur (ters bildirim varsa o da kaydedilir),
+     * denetim kaydı yazılır. Turnuva yöneticisi sonra `/sonuc bildir` veya `/sonuc duzelt` ile çözer.
+     * Başarısızlık nedeni: `durum_degisti` (bildirim artık beklemede değil).
+     * @param {string} guildId
+     * @param {DisputeInput} input
+     */
+    disputeMatchResult(guildId, input) {
+      return disputeMatchResult.immediate(guildId, input);
+    },
+
+    /**
      * Doğrulanmış osu! hesabını bağlar ve denetim kaydı yazar (sunucudan bağımsız işlem).
      * Başarısızlık nedenleri: `oyuncu_yok`, `zaten_bagli`, `dogrulama_degisti`,
      * `osu_hesabi_bagli` (bu osu! hesabı başka bir Discord hesabına bağlı).
@@ -430,13 +675,51 @@ export function createTransactions(db, repos) {
 
     /**
      * osu! bağlantısını kaldırır ve denetim kaydı yazar. ELO ve maç geçmişi korunur.
-     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz.
+     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz. Başlamamış
+     * (`kayit_acik`, `kayit_kapali`) turnuvalardaki kayıtları silinir (`removedFrom`).
      * Başarısızlık nedenleri: `bagli_degil`, `devam_eden_turnuva`.
      * @param {{ playerId: number }} input
-     * @returns {SimpleResult & { osuUsername?: string }}
+     * @returns {SimpleResult & { osuUsername?: string, removedFrom?: { guildId: string, tournamentId: number }[] }}
      */
     unlinkAccount(input) {
       return unlinkAccount.immediate(input);
+    },
+
+    /**
+     * Turnuvayı `kayit_acik` durumunda oluşturur ve denetim kaydı yazar.
+     * Girdi servis katmanında doğrulanmış olmalıdır.
+     * Başarısızlık nedeni: `ad_kullaniliyor` (sunucuda aynı adla aktif turnuva var).
+     * @param {string} guildId
+     * @param {import('./repositories/tournamentRepository.js').NewTournament} data
+     * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' }}
+     */
+    createTournament(guildId, data, maxActivePerCreator) {
+      return createTournament.immediate(guildId, data, maxActivePerCreator);
+    },
+
+    /**
+     * Turnuvanın durumunu değiştirir ve denetim kaydı yazar. Durum yalnızca hâlâ `from` ise
+     * değişir (aynı anda iki istek gelirse yalnızca biri başarılı olur). Geçişin kurallara uygun
+     * olduğu (`canTransition`) servis katmanında kontrol edilir.
+     * Başarısızlık nedeni: `durum_degisti` (turnuva yok veya durumu artık `from` değil).
+     * @param {string} guildId
+     * @param {TransitionInput} input
+     * @returns {{ ok: true } | { ok: false, reason: 'durum_degisti' }}
+     */
+    transitionTournament(guildId, input) {
+      return transitionTournament.immediate(guildId, input);
+    },
+
+    /**
+     * Bitmemiş turnuvayı iptal eder (sebep saklanır) ve denetim kaydı yazar. Katılımcı kayıtları,
+     * oynanmış maçlar ve ELO değişiklikleri korunur.
+     * Başarısızlık nedeni: `iptal_edilemez` (turnuva yok, zaten bitmiş veya iptal edilmiş).
+     * @param {string} guildId
+     * @param {{ tournamentId: number, actorId: string, reason: string, now?: string }} input
+     * @returns {{ ok: true, from: string } | { ok: false, reason: 'iptal_edilemez' }}
+     */
+    cancelTournament(guildId, input) {
+      return cancelTournament.immediate(guildId, input);
     },
   };
 }
