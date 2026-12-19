@@ -7,6 +7,7 @@
  */
 import { isUniqueViolation } from '../errors.js';
 import { foldForSearch } from '../../lib/searchText.js';
+import { canTransition } from '../../lib/tournamentStatus.js';
 import { escapeLike } from '../pagination.js';
 
 /** @typedef {'kayit_acik' | 'kayit_kapali' | 'devam_ediyor' | 'tamamlandi' | 'iptal'} TournamentStatus */
@@ -158,7 +159,8 @@ export function createTournamentRepository(db) {
     /**
      * Durumu yalnızca şu anki durum `from` içindeyse değiştirir.
      * `devam_ediyor` olunca started_at, `tamamlandi`/`iptal` olunca finished_at yazılır.
-     * Hangi geçişin kurallara uygun olduğu servis katmanında (`canTransition`) kontrol edilir.
+     * Kural dışı bir geçiş (ör. `iptal → kayit_acik`) istenirse hiçbir şey yazılmaz ve hata
+     * fırlatılır: bu bir programlama hatasıdır, kullanıcıya uygun mesajı servis katmanı seçer.
      * @param {string} guildId
      * @param {number} id
      * @param {TournamentStatus | TournamentStatus[]} from
@@ -167,6 +169,11 @@ export function createTournamentRepository(db) {
      * @returns {boolean} false: turnuva yok veya durumu beklenen değil (ör. başkası önce değiştirdi)
      */
     transitionStatus(guildId, id, from, to, now = new Date().toISOString()) {
+      for (const source of Array.isArray(from) ? from : [from]) {
+        if (!canTransition(source, to)) {
+          throw new Error(`Kural dışı turnuva durum geçişi: ${source} → ${to}`);
+        }
+      }
       return updateStatus.run({ guildId, id, from: toJsonList(from), to, now }).changes === 1;
     },
 
