@@ -59,14 +59,6 @@
  */
 
 /**
- * @typedef {object} SetOrganizerRoleInput
- * @property {string} guildId
- * @property {string} roleId
- * @property {string} actorId Ayarı değiştiren sunucu yöneticisi
- * @property {string} [now]
- */
-
-/**
  * @typedef {object} TransitionInput
  * @property {number} tournamentId
  * @property {import('./repositories/tournamentRepository.js').TournamentStatus} from
@@ -439,28 +431,16 @@ export function createTransactions(db, repos) {
   }
 
   /**
-   * @param {SetOrganizerRoleInput} input
-   * @returns {{ ok: true, previousRoleId: string | null }}
-   */
-  function setOrganizerRoleTx({ guildId, roleId, actorId, now }) {
-    const previousRoleId = repos.guildSettings.get(guildId)?.organizerRoleId ?? null;
-    repos.guildSettings.setOrganizerRole(guildId, roleId, actorId, now);
-    repos.audit.log({
-      guildId,
-      actorId,
-      action: 'ayar_organizator_rolu',
-      targetType: 'guild_settings',
-      details: { roleId, previousRoleId },
-    });
-    return { ok: true, previousRoleId };
-  }
-
-  /**
    * @param {string} guildId
    * @param {import('./repositories/tournamentRepository.js').NewTournament} data
-   * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' }}
+   * @param {number} [maxActivePerCreator] Kişi başı bitmemiş turnuva sınırı
+   * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' | 'aktif_turnuva_var' }}
    */
-  function createTournamentTx(guildId, data) {
+  function createTournamentTx(guildId, data, maxActivePerCreator = Infinity) {
+    // Sınır aynı transaction'da kontrol edilir: art arda iki form gönderimi sınırı aşamaz.
+    if (repos.tournaments.countActiveByCreator(guildId, data.createdBy) >= maxActivePerCreator) {
+      return { ok: false, reason: 'aktif_turnuva_var' };
+    }
     const tournamentId = repos.tournaments.create(guildId, data);
     if (tournamentId === null) return { ok: false, reason: 'ad_kullaniliyor' };
     repos.audit.log({
@@ -484,7 +464,6 @@ export function createTransactions(db, repos) {
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
   const linkAccount = db.transaction(linkAccountTx);
   const unlinkAccount = db.transaction(unlinkAccountTx);
-  const setOrganizerRole = db.transaction(setOrganizerRoleTx);
   /**
    * @param {string} guildId
    * @param {TransitionInput} input
@@ -575,16 +554,6 @@ export function createTransactions(db, repos) {
     },
 
     /**
-     * Sunucunun organizatör rolünü kaydeder ve denetim kaydı yazar (önceki rol de saklanır).
-     * Rolün geçerliliği (ör. @everyone olmaması) servis katmanında kontrol edilir.
-     * @param {SetOrganizerRoleInput} input
-     * @returns {{ ok: true, previousRoleId: string | null }}
-     */
-    setOrganizerRole(input) {
-      return setOrganizerRole.immediate(input);
-    },
-
-    /**
      * Turnuvayı `kayit_acik` durumunda oluşturur ve denetim kaydı yazar.
      * Girdi servis katmanında doğrulanmış olmalıdır.
      * Başarısızlık nedeni: `ad_kullaniliyor` (sunucuda aynı adla aktif turnuva var).
@@ -592,8 +561,8 @@ export function createTransactions(db, repos) {
      * @param {import('./repositories/tournamentRepository.js').NewTournament} data
      * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' }}
      */
-    createTournament(guildId, data) {
-      return createTournament.immediate(guildId, data);
+    createTournament(guildId, data, maxActivePerCreator) {
+      return createTournament.immediate(guildId, data, maxActivePerCreator);
     },
 
     /**

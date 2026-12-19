@@ -45,7 +45,7 @@
 
 | Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|---|
-| `bildir` | `mac` (AC: oyuncunun kendi `bekliyor` maçları; organizatöre tüm maçlar), `kazanan` (üye), `kazanan_skor` (tam sayı), `kaybeden_skor` (tam sayı) | Oyuncu bildirirse rakibe ✅ Onayla / ⚠️ İtiraz et butonları; organizatör bildirirse doğrudan onaylanır | Bildirim 📢 (rakip görsün), hata 🔒 | — |
+| `bildir` | `mac` (AC: oyuncunun kendi `bekliyor` maçları; turnuva yöneticisine tüm maçlar), `kazanan` (üye), `kazanan_skor` (tam sayı), `kaybeden_skor` (tam sayı) | Oyuncu bildirirse rakibe ✅ Onayla / ⚠️ İtiraz et butonları; turnuva yöneticisi bildirirse doğrudan onaylanır | Bildirim 📢 (rakip görsün), hata 🔒 | — |
 | `onayla` | `mac` (AC: `bildirildi`/`itiraz` maçlar) | Bekleyen bildirimi kabul eder | 🔒 + kanal güncellemesi 📢 | — |
 | `duzelt` | `mac` (AC: sonuçlanmış maçlar), `kazanan`, `kazanan_skor`, `kaybeden_skor`, `sebep` (metin, ≤200, zorunlu) | Onay butonuyla sonucu değiştirir, ELO yeniden hesaplanır | Onay 🔒, sonuç 📢 | — |
 
@@ -60,9 +60,10 @@ Skor doğrulaması: BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden skoru `0 …
 
 ## /ayarlar
 
+> Faz 6'da `organizator-rolu` kaldırıldı (organizatör rolü yok; turnuvayı açan kişi yönetir). Komut, ilk alt komutu gelene kadar (Faz 7: `eslestirme-kanali`) kayıtlı değildir.
+
 | Alt komut | Seçenekler | Açıklama | Görünürlük |
 |---|---|---|---|
-| `organizator-rolu` | `rol` (rol) | Organizatör rolünü belirler | 🔒 |
 | `kayit-kanali` | `kanal` (yazı kanalı) | Duyuruların gideceği kanal; botun yazma izni kontrol edilir | 🔒 |
 
 `/ayarlar` Discord'da `setDefaultMemberPermissions(ManageGuild)` ile gizlenir — **bu yalnızca görünümdür**, yetki her çağrıda `lib/permissions.js` ile tekrar kontrol edilir.
@@ -71,7 +72,7 @@ Skor doğrulaması: BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden skoru `0 …
 
 | Seçenekler | Açıklama | Görünürlük |
 |---|---|---|
-| — | Kullanıcının rolüne göre komutları gruplar (Oyuncu / Organizatör / Yönetici). Hesap bağlı değilse ilk adımı söyler. | 🔒 |
+| — | Kullanıcının durumuna göre komutları gruplar (Oyuncu / Turnuva yöneticisi / Sunucu yöneticisi). Hesap bağlı değilse ilk adımı söyler. | 🔒 |
 
 ---
 
@@ -85,10 +86,10 @@ Skor doğrulaması: BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden skoru `0 …
 | ⚔️ Katıl | Turnuva duyurusu | Primary (dolu/kapalıysa devre dışı) | Herkes |
 | 🚪 Ayrıl | Turnuva duyurusu | Secondary | Kayıtlı oyuncu |
 | ℹ️ Bilgi | Turnuva duyurusu | Secondary | Herkes |
-| ✅ Onayla / ⚠️ İtiraz et | Sonuç bildirimi | Success / Danger | Bildirmeyen rakip, organizatör |
+| ✅ Onayla / ⚠️ İtiraz et | Sonuç bildirimi | Success / Danger | Bildirmeyen rakip, turnuva yöneticisi |
 | ✅ Onayla / ❌ Vazgeç | Geri alınamaz işlemler | Success veya Danger / Secondary | Komutu başlatan kişi |
 | ◀️ ▶️ | Sayfalı listeler | Secondary | Komutu kullanan kişi |
-| Turnuva oluştur modalı | `/turnuva olustur` | — | Organizatör |
+| Turnuva oluştur modalı | `/turnuva olustur` | — | Hesabı bağlı herkes |
 
 Onay butonlarının süresi **5 dakika**; dolunca devre dışı bırakılır, eski butona basan kişiye "Bu onayın süresi doldu, komutu tekrar çalıştır." denir.
 

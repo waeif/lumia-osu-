@@ -18,6 +18,20 @@ const VALID = Object.freeze({
 });
 const form = (overrides = {}) => ({ ...VALID, ...overrides });
 
+let t;
+/** Discord kullanıcısına osu! hesabı bağlar (turnuva açmak için gerekli). */
+function linkOsu(discordId, osuUserId) {
+  const p = t.repos.players.getOrCreate(discordId);
+  t.repos.players.linkOsuAccount(p.id, {
+    osuUserId,
+    username: `osu${osuUserId}`,
+    countryCode: 'TR',
+    rank: 1,
+    pp: 1,
+    avatarUrl: null,
+  });
+}
+
 /** Hatanın UserError olduğunu ve mesajın alan adını içerdiğini doğrular. */
 function expectFieldError(overrides, field) {
   let error;
@@ -161,10 +175,11 @@ describe('canTransition (durum geçişleri)', () => {
 });
 
 describe('createTournamentService.create', () => {
-  let t, service;
+  let service;
   beforeEach(() => {
     t = createTestDb();
     service = createTournamentService({ repos: t.repos });
+    linkOsu(ORGANIZER, 777001);
   });
   afterEach(() => t.close());
 
@@ -209,11 +224,44 @@ describe('createTournamentService.create', () => {
   });
 
   it('aynı sunucuda aynı adla aktif turnuva varsa reddeder, denetim kaydı eklenmez', () => {
+    const SECOND = '300000000000000002';
+    linkOsu(SECOND, 777002);
     service.create({ guildId: GUILD_A, actorId: ORGANIZER, form: form() });
-    expect(() => service.create({ guildId: GUILD_A, actorId: ORGANIZER, form: form() })).toThrow(
+    expect(() => service.create({ guildId: GUILD_A, actorId: SECOND, form: form() })).toThrow(
       /aynı adla/,
     );
     expect(auditRows()).toHaveLength(1);
+  });
+
+  it('osu! hesabı bağlı olmayan turnuva açamaz (organizatör rolü yok)', () => {
+    expect(() =>
+      service.create({ guildId: GUILD_A, actorId: '300000000000000099', form: form() }),
+    ).toThrow(/osu! hesabının bağlı/);
+    expect(auditRows()).toEqual([]);
+  });
+
+  it('kişi başı en fazla 1 bitmemiş turnuva; bitince yenisi açılabilir', () => {
+    const first = service.create({ guildId: GUILD_A, actorId: ORGANIZER, form: form() });
+    expect(() =>
+      service.create({ guildId: GUILD_A, actorId: ORGANIZER, form: form({ name: 'İkinci' }) }),
+    ).toThrow(/bitmemiş/);
+    // Başka sunucudaki turnuva bu sunucunun sınırını etkilemez.
+    expect(() =>
+      service.create({ guildId: GUILD_B, actorId: ORGANIZER, form: form({ name: 'İkinci' }) }),
+    ).not.toThrow();
+    t.repos.tournaments.cancel(GUILD_A, first.id, 'deneme');
+    expect(() =>
+      service.create({ guildId: GUILD_A, actorId: ORGANIZER, form: form({ name: 'İkinci' }) }),
+    ).not.toThrow();
+  });
+
+  it('sınır transaction içinde de kontrol edilir (servis kontrolü atlansa bile)', () => {
+    const data = { name: 'A', maxParticipants: 4, createdBy: ORGANIZER };
+    expect(t.repos.transactions.createTournament(GUILD_A, data, 1).ok).toBe(true);
+    expect(t.repos.transactions.createTournament(GUILD_A, { ...data, name: 'B' }, 1)).toEqual({
+      ok: false,
+      reason: 'aktif_turnuva_var',
+    });
   });
 
   it('başka sunucuda aynı ad serbesttir', () => {

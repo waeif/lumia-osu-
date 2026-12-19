@@ -1,7 +1,9 @@
 /**
  * /turnuva — turnuva yönetimi. Komut yalnızca girdiyi alır; iş kuralları tournamentService'te.
- * Yönetim işlemlerinde organizatör yetkisi her adımda (komut VE modal gönderimi) sunucu
- * tarafında `requireOrganizer` ile kontrol edilir.
+ * Organizatör rolü yoktur: osu! hesabı bağlı herkes turnuva açabilir; turnuvayı yalnızca açan kişi
+ * ve sunucu yöneticileri yönetir. Yönetim yetkisi her adımda (komut VE onay butonu) servis
+ * katmanında, turnuva okunduktan sonra sunucu tarafında kontrol edilir; "Sunucuyu Yönet" izni
+ * her etkileşimde `actorOf` ile yeniden okunur.
  */
 import {
   ActionRowBuilder,
@@ -29,7 +31,7 @@ import {
   tournamentStartedEmbed,
   warningEmbed,
 } from '../lib/embeds.js';
-import { requireOrganizer } from '../lib/permissions.js';
+import { actorOf, isGuildAdmin } from '../lib/permissions.js';
 import { foldForSearch } from '../lib/searchText.js';
 import {
   CANCELLABLE_STATUSES,
@@ -63,7 +65,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('olustur')
-      .setDescription('Yeni turnuva oluşturur ve kaydı açar (yalnızca organizatörler)'),
+      .setDescription('Yeni turnuva açar ve kaydı başlatır (bağlı osu! hesabı gerekir)'),
   )
   .addSubcommand((sub) =>
     sub
@@ -114,7 +116,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('kayit-kapat')
-      .setDescription('Turnuvanın kaydını kapatır; artık katılım olmaz (yalnızca organizatörler)')
+      .setDescription('Turnuvanın kaydını kapatır; artık katılım olmaz (turnuvayı açan kişi)')
       .addIntegerOption((option) =>
         option
           .setName('turnuva')
@@ -127,9 +129,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('baslat')
-      .setDescription(
-        'Turnuvayı başlatır ve eşleşmeleri üretir; onay ister (yalnızca organizatörler)',
-      )
+      .setDescription('Turnuvayı başlatır ve eşleşmeleri üretir; onay ister (turnuvayı açan kişi)')
       .addIntegerOption((option) =>
         option
           .setName('turnuva')
@@ -142,7 +142,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('iptal')
-      .setDescription('Turnuvayı iptal eder; onay ister, geri alınamaz (yalnızca organizatörler)')
+      .setDescription('Turnuvayı iptal eder; onay ister, geri alınamaz (turnuvayı açan kişi)')
       .addIntegerOption((option) =>
         option
           .setName('turnuva')
@@ -187,6 +187,9 @@ const AUTOCOMPLETE_STATUSES = Object.freeze({
   katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
   bilgi: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
 });
+
+/** Turnuvayı yöneten alt komutlar (açan kişi veya sunucu yöneticisi). */
+const MANAGE_SUBCOMMANDS = new Set(['kayit-kapat', 'baslat', 'iptal']);
 
 /**
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
@@ -245,7 +248,18 @@ export function autocomplete(interaction, ctx) {
   } else {
     const statuses = AUTOCOMPLETE_STATUSES[subcommand];
     if (!statuses) return [];
-    tournaments = ctx.repos.tournaments.listForAutocomplete(interaction.guildId, statuses, query);
+    // Yönetim komutlarında yalnızca kişinin yönetebildikleri (açtıkları; yöneticiye hepsi).
+    // Bu yalnızca kolaylıktır: yetki seçimden sonra serviste yeniden kontrol edilir.
+    const createdBy =
+      MANAGE_SUBCOMMANDS.has(subcommand) && !isGuildAdmin(interaction.member)
+        ? (interaction.user?.id ?? '')
+        : null;
+    tournaments = ctx.repos.tournaments.listForAutocomplete(
+      interaction.guildId,
+      statuses,
+      query,
+      createdBy,
+    );
   }
   return tournaments.map((t) => ({
     name: `${TOURNAMENT_STATUS_BADGES[t.status]} · ${t.name}`,
@@ -335,18 +349,19 @@ async function katil(interaction, ctx, tournamentId) {
 }
 
 /**
- * Kaydı kapatır. Organizatör yetkisi her çağrıda sunucu tarafında kontrol edilir. Onay sorulmaz
- * (docs/komutlar.md); organizatör gizli bir onay mesajı alır, kanaldaki duyuruda Katıl ve Ayrıl
+ * Kaydı kapatır. Yönetim yetkisi her çağrıda sunucu tarafında kontrol edilir. Onay sorulmaz
+ * (docs/komutlar.md); yönetici gizli bir onay mesajı alır, kanaldaki duyuruda Katıl ve Ayrıl
  * devre dışı kalır ve durum 🟡 Kayıt kapalı olur.
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  * @param {number} tournamentId
  */
 async function kayitKapat(interaction, ctx, tournamentId) {
-  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const actor = actorOf(interaction);
   const { tournament, participantCount } = ctx.tournaments.closeRegistration({
     guildId: interaction.guildId,
-    actorId: interaction.user.id,
+    actorId: actor.id,
+    isAdmin: actor.isAdmin,
     tournamentId,
   });
 
@@ -380,9 +395,11 @@ async function kayitKapat(interaction, ctx, tournamentId) {
  * @param {number} tournamentId
  */
 async function baslat(interaction, ctx, tournamentId) {
-  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const actor = actorOf(interaction);
   const { tournament, participantCount, rounds, byes } = ctx.tournaments.prepareStart({
     guildId: interaction.guildId,
+    actorId: actor.id,
+    isAdmin: actor.isAdmin,
     tournamentId,
   });
   const row = new ActionRowBuilder().addComponents(
@@ -426,7 +443,7 @@ async function baslat(interaction, ctx, tournamentId) {
 }
 
 /**
- * Başlatma 2. adım. Organizatör yetkisi YENİDEN kontrol edilir; süresi dolan onay işlem yapmaz.
+ * Başlatma 2. adım. Yönetim yetkisi YENİDEN kontrol edilir; süresi dolan onay işlem yapmaz.
  * Sonuç onay mesajının yerine yazılır; başarılıysa kanala ilk tur duyurusu gider ve turnuva
  * duyurusu 🔵 rozetle güncellenir.
  * @param {import('discord.js').ButtonInteraction} interaction
@@ -441,10 +458,11 @@ async function baslatOnayla(interaction, ctx, tournamentId) {
     if (Date.now() - createdAt > CONFIRM_TIMEOUT_MS) {
       throw new UserError('Bu onayın süresi doldu.', '`/turnuva baslat` komutunu tekrar çalıştır.');
     }
-    requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+    const actor = actorOf(interaction);
     result = ctx.tournaments.start({
       guildId: interaction.guildId,
-      actorId: interaction.user.id,
+      actorId: actor.id,
+      isAdmin: actor.isAdmin,
       tournamentId,
     });
   } catch (error) {
@@ -503,10 +521,11 @@ async function baslatVazgec(interaction) {
  * @param {{ tournamentId: number, reason: string }} input
  */
 async function iptal(interaction, ctx, { tournamentId, reason }) {
-  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const actor = actorOf(interaction);
   const pending = ctx.tournaments.prepareCancel({
     guildId: interaction.guildId,
-    actorId: interaction.user.id,
+    actorId: actor.id,
+    isAdmin: actor.isAdmin,
     tournamentId,
     reason,
   });
@@ -547,7 +566,7 @@ async function iptal(interaction, ctx, { tournamentId, reason }) {
 }
 
 /**
- * İptal 2. adım. Organizatör yetkisi YENİDEN kontrol edilir (onay beklerken rol alınmış olabilir).
+ * İptal 2. adım. Yönetim yetkisi YENİDEN kontrol edilir (onay beklerken izin alınmış olabilir).
  * Sonuç onay mesajının yerine yazılır ve butonlar kaldırılır; başarılıysa kanala herkese açık
  * iptal duyurusu gider ve turnuva duyurusu güncellenir.
  * @param {import('discord.js').ButtonInteraction} interaction
@@ -557,10 +576,11 @@ async function iptal(interaction, ctx, { tournamentId, reason }) {
 async function iptalOnayla(interaction, ctx, token) {
   let result;
   try {
-    requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+    const actor = actorOf(interaction);
     result = ctx.tournaments.confirmCancel({
       guildId: interaction.guildId,
-      actorId: interaction.user.id,
+      actorId: actor.id,
+      isAdmin: actor.isAdmin,
       token: token ?? '',
     });
   } catch (error) {
@@ -799,19 +819,21 @@ export function buildCreateModal() {
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  */
 async function olustur(interaction, ctx) {
-  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  // Formu doldurmadan önce söyle: hesap bağlı değilse veya bitmemiş turnuvası varsa.
+  const actor = actorOf(interaction);
+  ctx.tournaments.assertCanCreate(interaction.guildId, actor.id);
   await interaction.showModal(buildCreateModal());
 }
 
 /**
  * Adım 2: form gönderildi. Yetki YENİDEN kontrol edilir (form açıkken rol alınmış olabilir).
  * Duyuru, formun herkese açık yanıtı olarak kanala gider (botun kanala ayrıca yazma izni
- * gerekmez); mesajın yeri canlı güncelleme için saklanır. Organizatör ayrıca gizli onay alır.
+ * gerekmez); mesajın yeri canlı güncelleme için saklanır. Turnuvayı açan kişi ayrıca gizli onay alır.
  * @param {import('discord.js').ModalSubmitInteraction} interaction
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  */
 async function olusturGonder(interaction, ctx) {
-  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  actorOf(interaction); // yalnızca sunucuda; hesap ve sınır create() içinde yeniden kontrol edilir
 
   const value = (id) => interaction.fields.getTextInputValue(id) ?? '';
   const tournament = ctx.tournaments.create({

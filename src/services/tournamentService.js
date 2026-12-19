@@ -7,6 +7,7 @@ import { DEFAULT_PAGE_SIZE } from '../db/pagination.js';
 import { CONFIRM_TIMEOUT_MS } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { canTransition } from '../lib/tournamentStatus.js';
+import { requireTournamentManager } from '../lib/permissions.js';
 import { bracketSize, generateBracket, seedParticipants } from './bracket.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
@@ -266,6 +267,9 @@ function cannotCloseError(status) {
   }
 }
 
+/** Bir kişinin aynı sunucuda aynı anda açık tutabileceği (bitmemiş) turnuva sayısı. */
+export const MAX_ACTIVE_TOURNAMENTS_PER_CREATOR = 1;
+
 /** Başlatılabilen durumlar: kaydı açıksa kayıt da aynı işlemde kapanır. */
 export const START_STATUSES = Object.freeze(['kayit_acik', 'kayit_kapali']);
 
@@ -300,6 +304,18 @@ const TOO_FEW_TO_START = (count) =>
   new UserError(
     `Turnuvayı başlatmak için en az ${MIN_START_PARTICIPANTS} katılımcı gerekir (şu an ${count}).`,
     'Kayıt açıksa oyuncuların katılmasını bekle; gerekirse turnuvayı `/turnuva iptal` ile iptal et.',
+  );
+
+const NOT_LINKED_TO_CREATE = () =>
+  new UserError(
+    'Turnuva açmak için osu! hesabının bağlı olması gerekir.',
+    'Önce `/hesap bagla` ile osu! hesabını bağla.',
+  );
+
+const ACTIVE_TOURNAMENT_EXISTS = () =>
+  new UserError(
+    'Zaten açtığın ve henüz bitmemiş bir turnuvan var.',
+    'Yeni bir turnuva açmadan önce onu bitir veya `/turnuva iptal` ile iptal et.',
   );
 
 /** İptal edilebilen durumlar: bitmemiş turnuvalar. */
@@ -397,16 +413,54 @@ export function createTournamentService({
     }
   }
 
+  /**
+   * Turnuva açabilir mi: bağlı osu! hesabı ve kişi başı sınır. Form açılmadan önce de çağrılır
+   * ki kullanıcı formu doldurduktan sonra reddedilmesin (kesin kontrol transaction'da).
+   * @param {string} guildId
+   * @param {string} discordId
+   * @throws {UserError}
+   */
+  function assertCanCreate(guildId, discordId) {
+    if (!repos.players.findByDiscordId(discordId)?.osuUserId) throw NOT_LINKED_TO_CREATE();
+    if (
+      repos.tournaments.countActiveByCreator(guildId, discordId) >=
+      MAX_ACTIVE_TOURNAMENTS_PER_CREATOR
+    ) {
+      throw ACTIVE_TOURNAMENT_EXISTS();
+    }
+  }
+
+  /**
+   * Turnuvayı yönetebilir mi (açan kişi veya sunucu yöneticisi). `isAdmin` verilmezse false
+   * sayılır: yetki varsayılan olarak verilmez.
+   * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+   * @param {string} actorId
+   * @param {boolean | undefined} isAdmin
+   */
+  const assertManager = (tournament, actorId, isAdmin) =>
+    requireTournamentManager(tournament, { id: actorId, isAdmin: isAdmin === true });
+
   return {
+    /** Komut katmanı formu açmadan önce çağırır (bkz. assertCanCreate). */
+    assertCanCreate,
+
     /**
      * Formu doğrular, turnuvayı `kayit_acik` durumunda oluşturur ve denetim kaydı yazar.
+     * Organizatör rolü yoktur: osu! hesabı bağlı herkes turnuva açabilir; kişi başı en fazla
+     * {@link MAX_ACTIVE_TOURNAMENTS_PER_CREATOR} bitmemiş turnuva (spam önleme).
      * @param {{ guildId: string, actorId: string, form: TournamentForm }} input
      * @returns {import('../db/repositories/tournamentRepository.js').Tournament}
-     * @throws {UserError} Form geçersizse veya aynı adla aktif turnuva varsa
+     * @throws {UserError} Hesap bağlı değilse, sınır doluysa, form geçersizse veya aynı adla aktif turnuva varsa
      */
     create({ guildId, actorId, form }) {
+      assertCanCreate(guildId, actorId);
       const data = validateTournamentForm(form);
-      const result = repos.transactions.createTournament(guildId, { ...data, createdBy: actorId });
+      const result = repos.transactions.createTournament(
+        guildId,
+        { ...data, createdBy: actorId },
+        MAX_ACTIVE_TOURNAMENTS_PER_CREATOR,
+      );
+      if (!result.ok && result.reason === 'aktif_turnuva_var') throw ACTIVE_TOURNAMENT_EXISTS();
       if (!result.ok) {
         throw new UserError(
           'Bu sunucuda aynı adla kaydı açık veya devam eden bir turnuva zaten var.',
@@ -486,13 +540,13 @@ export function createTournamentService({
 
     /**
      * Kaydı kapatır: `kayit_acik → kayit_kapali` + denetim kaydı. Sonrasında kimse katılamaz
-     * veya ayrılamaz; turnuva `/turnuva baslat` ile başlatılabilir. Yetki (organizatör) komut
-     * katmanında kontrol edilir.
-     * @param {{ guildId: string, actorId: string, tournamentId: number }} input
+     * veya ayrılamaz; turnuva `/turnuva baslat` ile başlatılabilir. Yalnızca turnuvayı açan kişi
+     * veya sunucu yöneticisi (`isAdmin`).
+     * @param {{ guildId: string, actorId: string, isAdmin?: boolean, tournamentId: number }} input
      * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }}
      * @throws {UserError}
      */
-    closeRegistration({ guildId, actorId, tournamentId }) {
+    closeRegistration({ guildId, actorId, isAdmin, tournamentId }) {
       const tournament = repos.tournaments.findById(guildId, tournamentId);
       if (!tournament) {
         throw new UserError(
@@ -500,6 +554,7 @@ export function createTournamentService({
           'Turnuvayı `/turnuva kayit-kapat` listesinden seç.',
         );
       }
+      assertManager(tournament, actorId, isAdmin);
       const participantCount = repos.participants.count(guildId, tournamentId);
       const result = canTransition(tournament.status, 'kayit_kapali')
         ? repos.transactions.transitionTournament(guildId, {
@@ -524,12 +579,13 @@ export function createTournamentService({
     /**
      * Başlatma 1. adım: turnuvanın başlatılabildiğini kontrol eder ve onay ekranı için özet
      * döner. Veritabanında hiçbir şey değişmez; ağaç onayda, o anki katılımcılarla üretilir.
-     * @param {{ guildId: string, tournamentId: number }} input
+     * @param {{ guildId: string, actorId: string, isAdmin?: boolean, tournamentId: number }} input
      * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, rounds: number, byes: number }}
      * @throws {UserError}
      */
-    prepareStart({ guildId, tournamentId }) {
+    prepareStart({ guildId, actorId, isAdmin, tournamentId }) {
       const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (tournament) assertManager(tournament, actorId, isAdmin);
       if (!tournament || !START_STATUSES.includes(tournament.status)) {
         throw cannotStartError(tournament?.status);
       }
@@ -547,13 +603,14 @@ export function createTournamentService({
     /**
      * Başlatma 2. adım: seribaşlarını (sunucu ELO'su) hesaplar, ağacı **bir kez** üretir ve
      * durum + seribaşı + maçlar + denetim kaydını tek transaction'da yazar. Çift basışta ikinci
-     * istek durum kontrolünde durur. Yetki (organizatör) komut katmanında kontrol edilir.
-     * @param {{ guildId: string, actorId: string, tournamentId: number }} input
+     * istek durum kontrolünde durur. Yalnızca turnuvayı açan kişi veya sunucu yöneticisi.
+     * @param {{ guildId: string, actorId: string, isAdmin?: boolean, tournamentId: number }} input
      * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, rounds: number, firstRound: import('../db/repositories/matchRepository.js').MatchDetail[] }}
      * @throws {UserError}
      */
-    start({ guildId, actorId, tournamentId }) {
+    start({ guildId, actorId, isAdmin, tournamentId }) {
       const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (tournament) assertManager(tournament, actorId, isAdmin);
       if (!tournament || !START_STATUSES.includes(tournament.status)) {
         throw cannotStartError(tournament?.status);
       }
@@ -583,11 +640,11 @@ export function createTournamentService({
     /**
      * İptal 1. adım: turnuvanın iptal edilebildiğini kontrol eder ve 5 dk geçerli, tek
      * kullanımlık bir onay oluşturur. Veritabanında hiçbir şey değişmez.
-     * @param {{ guildId: string, actorId: string, tournamentId: number, reason: string }} input
+     * @param {{ guildId: string, actorId: string, isAdmin?: boolean, tournamentId: number, reason: string }} input
      * @returns {{ token: string, tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, reason: string, expiresAt: number }}
      * @throws {UserError}
      */
-    prepareCancel({ guildId, actorId, tournamentId, reason: rawReason }) {
+    prepareCancel({ guildId, actorId, isAdmin, tournamentId, reason: rawReason }) {
       const reason = validateCancelReason(rawReason);
       const tournament = repos.tournaments.findById(guildId, tournamentId);
       if (!tournament) {
@@ -596,6 +653,7 @@ export function createTournamentService({
           'Turnuvayı `/turnuva iptal` listesinden seç.',
         );
       }
+      assertManager(tournament, actorId, isAdmin);
       if (!CANCELLABLE_STATUSES.includes(tournament.status)) throw ALREADY_FINISHED();
 
       purgeExpired();
@@ -619,12 +677,13 @@ export function createTournamentService({
 
     /**
      * İptal 2. adım: onayı tüketir (ikinci basış işlem yapmaz) ve turnuvayı iptal eder.
-     * Onayı yalnızca onu oluşturan kişi, aynı sunucuda kullanabilir.
-     * @param {{ guildId: string, actorId: string, token: string }} input
+     * Onayı yalnızca onu oluşturan kişi, aynı sunucuda kullanabilir; yönetim yetkisi onay anında
+     * yeniden kontrol edilir (ör. yöneticilik izni bu arada alınmış olabilir).
+     * @param {{ guildId: string, actorId: string, isAdmin?: boolean, token: string }} input
      * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, reason: string }}
      * @throws {UserError}
      */
-    confirmCancel({ guildId, actorId, token }) {
+    confirmCancel({ guildId, actorId, isAdmin, token }) {
       const pending = pendingCancels.get(token);
       if (!pending || pending.expiresAt <= now()) {
         pendingCancels.delete(token);
@@ -637,6 +696,9 @@ export function createTournamentService({
         );
       }
       pendingCancels.delete(token);
+      const current = repos.tournaments.findById(guildId, pending.tournamentId);
+      if (!current) throw ALREADY_FINISHED();
+      assertManager(current, actorId, isAdmin);
 
       const result = repos.transactions.cancelTournament(guildId, {
         tournamentId: pending.tournamentId,

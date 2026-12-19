@@ -15,7 +15,6 @@ import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
-import { createSettingsService } from './services/settingsService.js';
 import { createTournamentService } from './services/tournamentService.js';
 
 let config;
@@ -57,7 +56,6 @@ const commandContext = Object.freeze({
   osuApi,
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
-  settings: createSettingsService({ repos: database.repos }),
   tournaments: createTournamentService({ repos: database.repos, osuApi }),
 });
 

@@ -21,16 +21,18 @@ import { COLORS } from '../../src/lib/constants.js';
 import { createTournamentService } from '../../src/services/tournamentService.js';
 import { createTestDb, GUILD_A } from '../helpers/db.js';
 
+/** Turnuvayı açan kişi (osu! hesabı bağlı). Organizatör rolü yoktur. */
 const ORGANIZER = '300000000000000001';
 const ADMIN_ID = '300000000000000002';
-const ORG_ROLE = '500000000000000001';
+const OTHER = '300000000000000077';
+const SECOND = '300000000000000078';
 const CHANNEL = '600000000000000001';
 const MESSAGE = '700000000000000001';
 
 let t, ctx, commands, osuApi;
 beforeEach(() => {
   t = createTestDb();
-  t.repos.guildSettings.setOrganizerRole(GUILD_A, ORG_ROLE, ADMIN_ID);
+  link(ORGANIZER, 777001);
   osuApi = { getUser: vi.fn() };
   ctx = { repos: t.repos, tournaments: createTournamentService({ repos: t.repos, osuApi }) };
   commands = new Map([['turnuva', { data, execute, modals, buttons, autocomplete }]]);
@@ -39,12 +41,30 @@ afterEach(() => t.close());
 
 const quietLogger = () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() });
 
-const member = ({ roles = [], perms = [] } = {}) => ({
+/** Discord kullanıcısına bağlı bir osu! hesabı ekler. */
+function link(discordId, osuUserId) {
+  const p = t.repos.players.getOrCreate(discordId);
+  t.repos.players.linkOsuAccount(p.id, {
+    osuUserId,
+    username: `osu${osuUserId}`,
+    countryCode: 'TR',
+    rank: 5000,
+    pp: 5000,
+    avatarUrl: null,
+  });
+}
+
+/** Üye + kullanıcı kimliği (fakeInteraction `userId`'yi interaction.user.id yapar). */
+const member = ({ perms = [], userId = ORGANIZER } = {}) => ({
+  userId,
   permissions: new PermissionsBitField(perms),
-  roles: { cache: new Map(roles.map((id) => [id, { id }])) },
+  roles: { cache: new Map() },
 });
-const organizer = () => member({ roles: [ORG_ROLE] });
-const player = () => member();
+/** Turnuvayı açan kişi: yönetici izni yok. */
+const organizer = () => member();
+/** Başka bir oyuncu: turnuvayı açan kişi değil, yönetici değil. */
+const player = () => member({ userId: OTHER });
+const admin = () => member({ userId: ADMIN_ID, perms: [PermissionFlagsBits.ManageGuild] });
 
 const FORM = Object.freeze({
   [CREATE_FIELDS.name]: 'Kış Kupası',
@@ -58,7 +78,7 @@ function fakeInteraction({ memberValue = organizer(), fields = FORM, customId } 
   const interaction = {
     commandName: 'turnuva',
     customId,
-    user: { id: ORGANIZER },
+    user: { id: memberValue?.userId ?? ORGANIZER },
     guildId: GUILD_A,
     member: memberValue,
     deferred: false,
@@ -113,28 +133,35 @@ describe('/turnuva tanımı', () => {
 });
 
 describe('/turnuva olustur — komut', () => {
-  it('organizatöre formu açar', async () => {
+  it('osu! hesabı bağlı herkese formu açar (organizatör rolü yok)', async () => {
     const interaction = fakeInteraction();
     await runCommand(interaction);
     expect(interaction.showModal).toHaveBeenCalledOnce();
     expect(interaction.reply).not.toHaveBeenCalled();
   });
 
-  it('sunucu yöneticisi rol olmadan da formu açabilir', async () => {
-    const interaction = fakeInteraction({
-      memberValue: member({ perms: [PermissionFlagsBits.ManageGuild] }),
-    });
-    await runCommand(interaction);
-    expect(interaction.showModal).toHaveBeenCalledOnce();
-  });
-
-  it('yetkisiz kullanıcıya form açılmaz, ephemeral hata gösterilir', async () => {
+  it('hesabı bağlı olmayana form açılmaz; ne yapacağı söylenir', async () => {
     const interaction = fakeInteraction({ memberValue: player() });
     await runCommand(interaction);
     expect(interaction.showModal).not.toHaveBeenCalled();
     const reply = lastReply(interaction);
     expect(reply.flags).toBe(MessageFlags.Ephemeral);
     expect(reply.embeds[0].data.color).toBe(COLORS.error);
+    expect(reply.embeds[0].data.description).toContain('/hesap bagla');
+  });
+
+  it('sunucu yöneticisi de hesap bağlamadan turnuva açamaz', async () => {
+    const interaction = fakeInteraction({ memberValue: admin() });
+    await runCommand(interaction);
+    expect(interaction.showModal).not.toHaveBeenCalled();
+  });
+
+  it('bitmemiş turnuvası olan kişiye form açılmaz (kişi başı 1)', async () => {
+    await submit();
+    const interaction = fakeInteraction();
+    await runCommand(interaction);
+    expect(interaction.showModal).not.toHaveBeenCalled();
+    expect(lastReply(interaction).embeds[0].data.description).toContain('bitmemiş');
   });
 });
 
@@ -178,7 +205,7 @@ describe('/turnuva olustur — form gönderimi', () => {
     expect(leave.custom_id).toBe(`turnuva:ayril:${row.id}`);
   });
 
-  it('organizatöre yalnızca kendisinin göreceği onay gider', async () => {
+  it('turnuvayı açana yalnızca kendisinin göreceği onay gider', async () => {
     const interaction = await submit();
     const confirmation = lastFollowUp(interaction);
     expect(confirmation.flags).toBe(MessageFlags.Ephemeral);
@@ -192,7 +219,7 @@ describe('/turnuva olustur — form gönderimi', () => {
     expect(lastReply(interaction).embeds[0].data.description).toContain('@everyone gelsin');
   });
 
-  it('yetki gönderimde yeniden kontrol edilir (form açıkken rol alınmış olabilir)', async () => {
+  it('hesap gönderimde yeniden kontrol edilir (form açıkken hesap kaldırılmış olabilir)', async () => {
     const interaction = await submit({ memberValue: player() });
     expect(lastReply(interaction).embeds[0].data.color).toBe(COLORS.error);
     expect(tournamentCount()).toBe(0);
@@ -209,9 +236,17 @@ describe('/turnuva olustur — form gönderimi', () => {
     expect(tournamentCount()).toBe(0);
   });
 
-  it('aynı adla ikinci turnuva reddedilir', async () => {
+  it('form iki kez gönderilirse ikinci turnuva açılmaz (kişi başı sınır)', async () => {
     await submit();
-    const interaction = await submit();
+    const interaction = await submit({ fields: { ...FORM, [CREATE_FIELDS.name]: 'Başka' } });
+    expect(lastReply(interaction).embeds[0].data.description).toContain('bitmemiş');
+    expect(tournamentCount()).toBe(1);
+  });
+
+  it('aynı adla ikinci turnuva reddedilir (başka kişi açsa bile)', async () => {
+    link(SECOND, 777002);
+    await submit();
+    const interaction = await submit({ memberValue: member({ userId: SECOND }) });
     expect(lastReply(interaction).embeds[0].data.description).toContain('aynı adla');
     expect(tournamentCount()).toBe(1);
   });
@@ -559,7 +594,30 @@ describe('/turnuva kayit-kapat', () => {
     expect(lastReply(interaction).embeds[0].data.description).toContain('/turnuva baslat');
   });
 
-  it('yetkisiz kullanıcı kapatamaz; durum ve duyuru değişmez', async () => {
+  it('sunucu yöneticisi başkasının turnuvasının kaydını kapatabilir', async () => {
+    await runCommand(closeInteraction(admin()));
+    expect(t.repos.tournaments.findById(GUILD_A, tournamentId).status).toBe('kayit_kapali');
+  });
+
+  it('başka oyunculara öneri listesinde bu turnuva çıkmaz; yöneticiye çıkar', () => {
+    const ac = (user, memberValue) =>
+      autocomplete(
+        {
+          guildId: GUILD_A,
+          user: { id: user },
+          member: memberValue,
+          options: {
+            getSubcommand: () => 'kayit-kapat',
+            getFocused: () => ({ name: 'turnuva', value: '' }),
+          },
+        },
+        ctx,
+      );
+    expect(ac(OTHER, player())).toEqual([]);
+    expect(ac(ADMIN_ID, admin()).map((c) => c.value)).toEqual([tournamentId]);
+  });
+
+  it('turnuvayı açmayan oyuncu kapatamaz; durum ve duyuru değişmez', async () => {
     const interaction = closeInteraction(player());
     await runCommand(interaction);
     expect(lastReply(interaction).embeds[0].data.color).toBe(COLORS.error);
@@ -584,6 +642,7 @@ describe('/turnuva kayit-kapat', () => {
     const choices = autocomplete(
       {
         guildId: GUILD_A,
+        user: { id: ORGANIZER },
         options: {
           getSubcommand: () => 'kayit-kapat',
           getFocused: () => ({ name: 'turnuva', value: '' }),
@@ -691,12 +750,25 @@ describe('/turnuva iptal', () => {
     expect(confirm).toBeUndefined();
   });
 
-  it('onay beklerken organizatör rolü alınırsa iptal yapılmaz', async () => {
+  it('başka biri onay butonuna basarsa iptal yapılmaz', async () => {
     const { confirm } = await ask();
     const interaction = press(confirm.custom_id, player());
     await handleButton(interaction, commands, ctx, quietLogger());
     expect(interaction.update.mock.calls[0][0].embeds[0].data.color).toBe(COLORS.error);
     expect(status()).toBe('kayit_acik');
+  });
+
+  it('sunucu yöneticisi başkasının turnuvasını iptal edebilir; izni onay beklerken alınırsa edemez', async () => {
+    const { confirm } = await ask({ memberValue: admin() });
+    expect(confirm).toBeDefined();
+    const lost = press(confirm.custom_id, member({ userId: ADMIN_ID }));
+    await handleButton(lost, commands, ctx, quietLogger());
+    expect(lost.update.mock.calls[0][0].embeds[0].data.description).toContain('yalnızca onu açan');
+    expect(status()).toBe('kayit_acik');
+
+    const again = await ask({ memberValue: admin() });
+    await handleButton(press(again.confirm.custom_id, admin()), commands, ctx, quietLogger());
+    expect(status()).toBe('iptal');
   });
 
   it('sebep boşsa hangi parametrenin hatalı olduğunu söyler', async () => {
@@ -714,6 +786,7 @@ describe('/turnuva iptal', () => {
     const choices = autocomplete(
       {
         guildId: GUILD_A,
+        user: { id: ORGANIZER },
         options: {
           getSubcommand: () => 'iptal',
           getFocused: () => ({ name: 'turnuva', value: '' }),
@@ -898,6 +971,7 @@ describe('/turnuva baslat', () => {
     const choices = autocomplete(
       {
         guildId: GUILD_A,
+        user: { id: ORGANIZER },
         options: {
           getSubcommand: () => 'baslat',
           getFocused: () => ({ name: 'turnuva', value: '' }),
