@@ -9,6 +9,7 @@ import {
   autocomplete,
   execute,
   modals,
+  parsePageButtonId,
   parseTournamentId,
 } from '../../src/commands/turnuva.js';
 import { buildAnnouncement } from '../../src/lib/announcements.js';
@@ -421,6 +422,100 @@ describe('/turnuva katil ve ⚔️ Katıl butonu', () => {
   });
 });
 
+describe('/turnuva katilimcilar', () => {
+  let tournamentId;
+  beforeEach(() => {
+    tournamentId = t.repos.tournaments.create(GUILD_A, {
+      name: 'Liste Kupası',
+      maxParticipants: 32,
+      createdBy: ORGANIZER,
+    });
+    for (let i = 0; i < 12; i++) {
+      const p = t.repos.players.getOrCreate(`3000000000000002${String(i).padStart(2, '0')}`);
+      t.repos.players.linkOsuAccount(p.id, {
+        osuUserId: 9000 + i,
+        username: `oyuncu${i}`,
+        countryCode: 'TR',
+        rank: 100 + i,
+        pp: 1,
+        avatarUrl: null,
+      });
+      t.repos.participants.add(GUILD_A, tournamentId, p.id, 100 + i);
+    }
+  });
+
+  function listInteraction({ page = null, customId, guildId = GUILD_A } = {}) {
+    const interaction = fakeInteraction({ memberValue: player(), customId });
+    interaction.guildId = guildId;
+    interaction.options = {
+      getSubcommand: () => 'katilimcilar',
+      getInteger: (name) => (name === 'turnuva' ? tournamentId : page),
+    };
+    interaction.update = vi.fn(async () => {
+      interaction.replied = true;
+    });
+    interaction.isButton = () => Boolean(customId);
+    return interaction;
+  }
+  const buttonsOf = (payload) => payload.components[0].toJSON().components;
+
+  it('herkes kullanabilir; gizli yanıt, 1. sayfa, ◀️ devre dışı ▶️ etkin', async () => {
+    const interaction = listInteraction();
+    await runCommand(interaction);
+
+    const reply = lastReply(interaction);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    expect(reply.embeds[0].data.description).toContain('Sayfa **1 / 2**');
+    const [prev, next] = buttonsOf(reply);
+    expect(prev).toMatchObject({ disabled: true, style: ButtonStyle.Secondary, label: 'Önceki' });
+    expect(next).toMatchObject({
+      disabled: false,
+      style: ButtonStyle.Secondary,
+      custom_id: `turnuva:sayfa:${tournamentId}-2`,
+    });
+  });
+
+  it('▶️ aynı mesajı 2. sayfayla günceller; son sayfada ▶️ devre dışı', async () => {
+    const interaction = listInteraction({ customId: `turnuva:sayfa:${tournamentId}-2` });
+    await handleButton(interaction, commands, ctx, quietLogger());
+
+    expect(interaction.reply).not.toHaveBeenCalled();
+    const payload = interaction.update.mock.calls[0][0];
+    expect(payload.embeds[0].data.description).toContain('Sayfa **2 / 2**');
+    const [prev, next] = buttonsOf(payload);
+    expect(prev).toMatchObject({ disabled: false, custom_id: `turnuva:sayfa:${tournamentId}-1` });
+    expect(next.disabled).toBe(true);
+  });
+
+  it('sayfa seçeneği fazla büyükse son sayfa gösterilir', async () => {
+    const interaction = listInteraction({ page: 50 });
+    await runCommand(interaction);
+    expect(lastReply(interaction).embeds[0].data.description).toContain('Sayfa **2 / 2**');
+  });
+
+  it('başka sunucudan bakılamaz', async () => {
+    const interaction = listInteraction({ guildId: '222222222222222222' });
+    await runCommand(interaction);
+    expect(lastReply(interaction).embeds[0].data.color).toBe(COLORS.error);
+  });
+
+  it('bozuk sayfa butonu kimliği reddedilir', () => {
+    for (const bad of [null, '', '1', '0-1', 'a-1', '1-100', '1-1-1']) {
+      expect(() => parsePageButtonId(bad)).toThrow(/geçersiz/);
+    }
+    expect(parsePageButtonId('12-0')).toEqual({ tournamentId: 12, page: 0 });
+  });
+
+  it('tanım: turnuva zorunlu ve önerili, sayfa isteğe bağlı ≥1', () => {
+    const sub = data.toJSON().options.find((o) => o.name === 'katilimcilar');
+    expect(sub.options).toEqual([
+      expect.objectContaining({ name: 'turnuva', required: true, autocomplete: true }),
+      expect.objectContaining({ name: 'sayfa', min_value: 1 }),
+    ]);
+  });
+});
+
 describe('turnuva otomatik tamamlama', () => {
   function acInteraction({ subcommand = 'katil', value = '', guildId = GUILD_A } = {}) {
     return {
@@ -482,6 +577,15 @@ describe('turnuva otomatik tamamlama', () => {
       user: { id: '300000000000000077' },
     };
     expect(autocomplete(interaction, ctx)).toEqual([]);
+  });
+
+  it('katilimcilar: tüm durumlardaki turnuvalar önerilir', () => {
+    const open = create(GUILD_A, 'Açık');
+    const cancelled = create(GUILD_A, 'İptal Edilen');
+    t.repos.tournaments.cancel(GUILD_A, cancelled, 'deneme');
+    const names = autocomplete(acInteraction({ subcommand: 'katilimcilar' }), ctx);
+    expect(names.map((c) => c.value).sort()).toEqual([open, cancelled].sort());
+    expect(names.map((c) => c.name)).toContain('🔴 İptal · İptal Edilen');
   });
 
   it('bilinmeyen alt komut veya sunucu yoksa boş liste', () => {

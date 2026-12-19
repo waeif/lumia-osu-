@@ -4,6 +4,9 @@
  * tarafında `requireOrganizer` ile kontrol edilir.
  */
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   escapeMarkdown,
   InteractionContextType,
   LabelBuilder,
@@ -16,7 +19,7 @@ import {
 import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { buildAnnouncement, refreshAnnouncement } from '../lib/announcements.js';
-import { successEmbed } from '../lib/embeds.js';
+import { participantListEmbed, successEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
 import { LEAVE_STATUSES, TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
@@ -33,6 +36,9 @@ export const CREATE_FIELDS = Object.freeze({
 });
 
 const NO_MENTIONS = Object.freeze({ parse: [] });
+
+/** Discord'un sayfa seçeneği ve buton kimliği için üst sınır (64 kişilik turnuvada en fazla 7 sayfa). */
+const MAX_PAGE = 99;
 
 export const data = new SlashCommandBuilder()
   .setName('turnuva')
@@ -68,6 +74,26 @@ export const data = new SlashCommandBuilder()
           .setMinValue(1)
           .setAutocomplete(true),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('katilimcilar')
+      .setDescription('Turnuvanın katılımcı listesini gösterir (sayfa başına 10)')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Listesini görmek istediğin turnuva')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName('sayfa')
+          .setDescription('Sayfa numarası (boş bırakılırsa 1)')
+          .setMinValue(1)
+          .setMaxValue(MAX_PAGE),
+      ),
   );
 
 /**
@@ -77,6 +103,7 @@ export const data = new SlashCommandBuilder()
  */
 const AUTOCOMPLETE_STATUSES = Object.freeze({
   katil: ['kayit_acik'],
+  katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
 });
 
 /**
@@ -91,6 +118,11 @@ export async function execute(interaction, ctx) {
       return katil(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'ayril':
       return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'katilimcilar':
+      return katilimcilar(interaction, ctx, {
+        tournamentId: interaction.options.getInteger('turnuva', true),
+        page: interaction.options.getInteger('sayfa') ?? 1,
+      });
     default:
       throw new Error(`Bilinmeyen alt komut: ${interaction.options.getSubcommand()}`);
   }
@@ -136,7 +168,28 @@ export function autocomplete(interaction, ctx) {
 export const buttons = {
   katil: (interaction, ctx, rawId) => katil(interaction, ctx, parseTournamentId(rawId)),
   ayril: (interaction, ctx, rawId) => ayril(interaction, ctx, parseTournamentId(rawId)),
+  sayfa: (interaction, ctx, rawId) => katilimcilar(interaction, ctx, parsePageButtonId(rawId)),
 };
+
+/**
+ * Sayfa butonunun kimlik kısmı: `<turnuvaId>-<sayfa>` (ör. `turnuva:sayfa:12-2`).
+ * @param {number} tournamentId
+ * @param {number} page Hedef sayfa (devre dışı butonlarda 0 veya son+1 olabilir; hiç basılamaz)
+ */
+export const pageButtonId = (tournamentId, page) => `turnuva:sayfa:${tournamentId}-${page}`;
+
+/**
+ * @param {string | null} rawId customId'den gelen değer (güvenilmez; sayfa servis katmanında sınırlanır)
+ * @returns {{ tournamentId: number, page: number }}
+ * @throws {UserError}
+ */
+export function parsePageButtonId(rawId) {
+  const match = /^([1-9]\d{0,14})-(\d{1,2})$/.exec(rawId ?? '');
+  if (!match) {
+    throw new UserError('Bu buton geçersiz.', '`/turnuva katilimcilar` komutunu tekrar çalıştır.');
+  }
+  return { tournamentId: Number(match[1]), page: Number(match[2]) };
+}
 
 /**
  * @param {string | null} rawId customId'den gelen değer (güvenilmez)
@@ -181,6 +234,56 @@ async function katil(interaction, ctx, tournamentId) {
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Katılımcı listesi (komut ve sayfa butonları ortak). Yalnızca isteyen kişi görür.
+ * Komutta yeni gizli mesaj gönderilir; ◀️ ▶️ butonunda aynı mesaj yeni sayfayla güncellenir.
+ * Yalnızca veritabanı okuması olduğundan defer gerekmez.
+ * @param {import('discord.js').ChatInputCommandInteraction | import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {{ tournamentId: number, page: number }} target
+ */
+async function katilimcilar(interaction, ctx, { tournamentId, page }) {
+  const result = ctx.tournaments.listParticipants({
+    guildId: interaction.guildId,
+    tournamentId,
+    page,
+  });
+  const payload = buildParticipantPage(result.tournament, result.page);
+  if (interaction.isButton?.()) {
+    await interaction.update(payload);
+  } else {
+    await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+  }
+}
+
+/**
+ * Liste mesajı: embed + ◀️ Önceki / Sonraki ▶️ (gezinme: Secondary). İlk/son sayfada ilgili buton
+ * gizlenmez, devre dışı gösterilir.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {import('../db/pagination.js').Page<import('../db/repositories/participantRepository.js').ParticipantRow> & { pageCount: number }} page
+ */
+export function buildParticipantPage(tournament, page) {
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(pageButtonId(tournament.id, page.page - 1))
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('◀️')
+      .setLabel('Önceki')
+      .setDisabled(page.page <= 1),
+    new ButtonBuilder()
+      .setCustomId(pageButtonId(tournament.id, page.page + 1))
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('▶️')
+      .setLabel('Sonraki')
+      .setDisabled(page.page >= page.pageCount),
+  );
+  return {
+    embeds: [participantListEmbed(tournament, page)],
+    components: [row],
+    allowedMentions: NO_MENTIONS,
+  };
 }
 
 /**

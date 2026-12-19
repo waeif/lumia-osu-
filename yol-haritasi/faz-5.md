@@ -10,7 +10,7 @@
 - [x] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
 - [x] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
 - [x] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
-- [ ] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
+- [x] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
 - [ ] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
 - [ ] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
 - [ ] `/turnuva baslat`: en az 2 katılımcı kontrolü → Faz 6'daki eşleşme üretimini çağırır, durum `devam_ediyor`

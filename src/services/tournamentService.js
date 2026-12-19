@@ -2,6 +2,7 @@
  * Turnuva iş kuralları. Discord'dan bağımsızdır; form değerleri düz metin olarak gelir.
  * Yetki kontrolü (organizatör) komut katmanında `lib/permissions.js` ile yapılır.
  */
+import { DEFAULT_PAGE_SIZE } from '../db/pagination.js';
 import { UserError } from '../lib/errors.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
@@ -375,6 +376,28 @@ export function createTournamentService({ repos, osuApi, now = Date.now, logger 
         tournament: repos.tournaments.findById(guildId, tournamentId),
         participantCount: repos.participants.count(guildId, tournamentId),
       };
+    },
+
+    /**
+     * `/turnuva katilimcilar`: sayfa başına 10 katılımcı. Sayfa numarası son sayfayı aşarsa son
+     * sayfa gösterilir (kullanıcı boş sayfa görmez).
+     * @param {{ guildId: string, tournamentId: number, page?: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, page: import('../db/pagination.js').Page<import('../db/repositories/participantRepository.js').ParticipantRow> & { pageCount: number } }}
+     * @throws {UserError} Turnuva bu sunucuda yoksa
+     */
+    listParticipants({ guildId, tournamentId, page = 1 }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) {
+        throw new UserError(
+          'Bu turnuva bulunamadı.',
+          'Turnuvayı `/turnuva katilimcilar` listesinden seç.',
+        );
+      }
+      const total = repos.participants.count(guildId, tournamentId);
+      const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
+      const safePage = Math.min(Math.max(Number.isInteger(page) ? page : 1, 1), pageCount);
+      const result = repos.participants.listPage(guildId, tournamentId, { page: safePage });
+      return { tournament, page: { ...result, pageCount } };
     },
 
     /**

@@ -3,6 +3,7 @@
  * tournaments tablosuyla birleştirilerek (tournaments.guild_id) uygulanır.
  */
 import { normalizePage } from '../pagination.js';
+import { STARTING_ELO } from './ratingRepository.js';
 
 /**
  * Katılım denemesinin sonucu:
@@ -22,6 +23,7 @@ import { normalizePage } from '../pagination.js';
  * @property {string | null} osuCountryCode
  * @property {number | null} seed
  * @property {number | null} osuRankAtJoin
+ * @property {number} elo Bu sunucudaki ELO (kaydı yoksa başlangıç değeri)
  * @property {string} joinedAt
  */
 
@@ -59,7 +61,8 @@ export function createParticipantRepository(db) {
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
      WHERE t.guild_id = ? AND p.tournament_id = ? AND p.player_id = ?`);
-  // Seribaşı atanmışsa ona göre, değilse katılırken alınan rank'a göre, en sonda katılma zamanı.
+  // Sıra: seribaşı (turnuva başladıysa) → bu sunucudaki ELO (yüksekten düşüğe; ELO kaydı yoksa
+  // başlangıç değeri) → katılırken alınan osu! rank'ı → katılma zamanı. Tek JOIN'li sorgu (N+1 yok).
   const selectPage = db.prepare(`
     SELECT p.player_id        AS playerId,
            pl.discord_id      AS discordId,
@@ -67,12 +70,15 @@ export function createParticipantRepository(db) {
            pl.osu_country_code AS osuCountryCode,
            p.seed,
            p.osu_rank_at_join AS osuRankAtJoin,
+           COALESCE(r.elo, ${STARTING_ELO}) AS elo,
            p.joined_at        AS joinedAt
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
      WHERE t.guild_id = @guildId AND p.tournament_id = @tournamentId
-     ORDER BY p.seed ASC NULLS LAST, p.osu_rank_at_join ASC NULLS LAST, p.joined_at ASC, p.player_id ASC
+     ORDER BY p.seed ASC NULLS LAST, elo DESC, p.osu_rank_at_join ASC NULLS LAST,
+              p.joined_at ASC, p.player_id ASC
      LIMIT @limit OFFSET @offset`);
   const selectForSeeding = db.prepare(`
     SELECT p.player_id        AS playerId,
@@ -178,7 +184,7 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * `/turnuva katilimcilar`: oyuncu bilgileriyle tek sorguda, sayfalı.
+     * `/turnuva katilimcilar`: oyuncu bilgileri ve sunucu ELO'suyla tek sorguda, sayfalı.
      * @param {string} guildId
      * @param {number} tournamentId
      * @param {import('../pagination.js').PageOptions} [options]
