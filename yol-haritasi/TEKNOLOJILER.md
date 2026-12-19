@@ -41,6 +41,9 @@ ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + 
 | Discord API | v10 (discord.js 14 üzerinden) | Bot bağlantısı ve etkileşimler | `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID` |
 | osu! API | v2 (`https://osu.ppy.sh/api/v2`), OAuth2 client credentials | Oyuncu profili, rank, pp, ülke | `OSU_CLIENT_ID`, `OSU_CLIENT_SECRET` |
 | SQLite | better-sqlite3 içindeki sürüm, WAL modu | Kalıcı veri | `DATABASE_PATH` (varsayılan `./data/lumia.db`) |
+| osu! IRC (Bancho) | `irc.ppy.sh:6667`, ayrı bot osu! hesabı | Faz 8–9: multiplayer lobisi açma, `!mp` komutları, roll ve skor okuma | `OSU_IRC_USERNAME`, `OSU_IRC_PASSWORD` (osu! hesap ayarları → IRC şifresi) |
+
+**osu! IRC için paket eklenmez:** RomAI'nin kullandığı `bancho.js` GPL-3.0 lisanslıdır ve projeye bağımlılık ekler. Gereken protokol (giriş, PING/PONG, PRIVMSG, kanal katılma) küçük olduğu için Node'un yerleşik `node:net` modülüyle yazılır ve sahte soketle test edilir.
 
 `dotenv` paketi kullanılmaz; Node 26'nın yerleşik `node --env-file=.env` özelliği kullanılır.
 
