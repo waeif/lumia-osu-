@@ -4,9 +4,6 @@
  * tarafında `requireOrganizer` ile kontrol edilir.
  */
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   escapeMarkdown,
   InteractionContextType,
   LabelBuilder,
@@ -18,8 +15,8 @@ import {
 } from 'discord.js';
 import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
-import { logger } from '../lib/logger.js';
-import { successEmbed, tournamentAnnouncementEmbed } from '../lib/embeds.js';
+import { buildAnnouncement, refreshAnnouncement } from '../lib/announcements.js';
+import { successEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
 import { LEAVE_STATUSES, TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
@@ -36,14 +33,6 @@ export const CREATE_FIELDS = Object.freeze({
 });
 
 const NO_MENTIONS = Object.freeze({ parse: [] });
-
-/**
- * Duyuru butonlarının customId'leri: `turnuva:katil:<id>`, `turnuva:ayril:<id>`.
- * Kimlik yalnızca hangi turnuva olduğunu söyler; yetki ve kayıt her basışta yeniden kontrol edilir.
- * @param {'katil' | 'ayril'} action
- * @param {number} tournamentId
- */
-export const announcementButtonId = (action, tournamentId) => `turnuva:${action}:${tournamentId}`;
 
 export const data = new SlashCommandBuilder()
   .setName('turnuva')
@@ -227,33 +216,6 @@ async function ayril(interaction, ctx, tournamentId) {
   await refreshAnnouncement(interaction, tournament, participantCount);
 }
 
-/**
- * Duyuru mesajını güncel katılımcı sayısı ve buton durumlarıyla yeniden çizer.
- * Başarısız olursa (mesaj silinmiş, kanala erişim yok) katılım geçerli kalır; yalnızca günlüğe yazılır.
- * @param {import('discord.js').RepliableInteraction} interaction
- * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
- * @param {number} participantCount
- */
-export async function refreshAnnouncement(interaction, tournament, participantCount) {
-  const { announcementChannelId: channelId, announcementMessageId: messageId } = tournament;
-  if (!channelId || !messageId) return;
-  const payload = buildAnnouncement(tournament, participantCount);
-  try {
-    // Butona duyurunun üstünden basıldıysa mesaj elimizde; yoksa kanaldan bulunur.
-    if (interaction.message?.id === messageId) {
-      await interaction.message.edit(payload);
-    } else {
-      const channel = await interaction.client.channels.fetch(channelId);
-      await channel.messages.edit(messageId, payload);
-    }
-  } catch (error) {
-    logger.warn(
-      { err: error, guildId: tournament.guildId, tournamentId: tournament.id },
-      'Turnuva duyurusu güncellenemedi',
-    );
-  }
-}
-
 /** Modallar: `turnuva:olustur` → formu doğrula ve turnuvayı oluştur. */
 export const modals = {
   olustur: (interaction, ctx) => olusturGonder(interaction, ctx),
@@ -328,39 +290,6 @@ export function buildCreateModal() {
           }),
         ),
     );
-}
-
-/**
- * Duyuru mesajının tamamı: embed + ⚔️ Katıl / 🚪 Ayrıl. Turnuvanın durumundan ve katılımcı
- * sayısından üretilir; katılım değişince aynı fonksiyonla mesaj güncellenir.
- * - Katıl: yalnızca kayıt açıkken ve kontenjan dolu değilken etkin.
- * - Ayrıl: yalnızca kayıt açıkken etkin.
- * Kullanılamayan buton gizlenmez, devre dışı gösterilir.
- * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
- * @param {number} participantCount
- */
-export function buildAnnouncement(tournament, participantCount) {
-  const open = tournament.status === 'kayit_acik';
-  const full = participantCount >= tournament.maxParticipants;
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(announcementButtonId('katil', tournament.id))
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji(EMOJI.match)
-      .setLabel(open && full ? 'Kontenjan dolu' : 'Katıl')
-      .setDisabled(!open || full),
-    new ButtonBuilder()
-      .setCustomId(announcementButtonId('ayril', tournament.id))
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🚪')
-      .setLabel('Ayrıl')
-      .setDisabled(!open),
-  );
-  return {
-    embeds: [tournamentAnnouncementEmbed(tournament, participantCount)],
-    components: [row],
-    allowedMentions: NO_MENTIONS,
-  };
 }
 
 /**

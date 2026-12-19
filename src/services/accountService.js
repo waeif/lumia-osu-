@@ -229,7 +229,8 @@ export function createAccountService({ repos, osuApi, now = Date.now, randomInt 
     /**
      * Kaldırma onayı göstermeden önceki kontrol (onayda yeniden kontrol edilir).
      * @param {{ discordId: string }} input
-     * @returns {{ osuUsername: string }}
+     * @returns {{ osuUsername: string, unstartedCount: number }} unstartedCount: kaydı silinecek
+     *   başlamamış turnuva sayısı (tüm sunucularda; yalnızca sayı gösterilir)
      * @throws {UserError}
      */
     prepareUnlink({ discordId }) {
@@ -238,13 +239,17 @@ export function createAccountService({ repos, osuApi, now = Date.now, randomInt 
       if (repos.participants.countOngoingTournamentsOfPlayer(player.id) > 0) {
         throw ongoingTournament();
       }
-      return { osuUsername: player.osuUsername };
+      return {
+        osuUsername: player.osuUsername,
+        unstartedCount: repos.participants.listUnstartedOfPlayer(player.id).length,
+      };
     },
 
     /**
-     * osu! bağlantısını kaldırır (ELO ve maç geçmişi korunur).
+     * osu! bağlantısını kaldırır (ELO ve maç geçmişi korunur); başlamamış turnuvalardaki
+     * kayıtlar silinir. `leftTournaments` duyuruların güncellenmesi içindir.
      * @param {{ discordId: string }} input
-     * @returns {{ osuUsername: string }}
+     * @returns {{ osuUsername: string, leftTournaments: { tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }[] }}
      * @throws {UserError}
      */
     unlink({ discordId }) {
@@ -254,7 +259,11 @@ export function createAccountService({ repos, osuApi, now = Date.now, randomInt 
       if (!result.ok) {
         throw result.reason === 'devam_eden_turnuva' ? ongoingTournament() : notLinked();
       }
-      return { osuUsername: result.osuUsername };
+      const leftTournaments = result.removedFrom.map(({ guildId, tournamentId }) => ({
+        tournament: repos.tournaments.findById(guildId, tournamentId),
+        participantCount: repos.participants.count(guildId, tournamentId),
+      }));
+      return { osuUsername: result.osuUsername, leftTournaments };
     },
   };
 }

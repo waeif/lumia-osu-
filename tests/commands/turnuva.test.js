@@ -1,7 +1,6 @@
 import { ButtonStyle, MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildAnnouncement,
   buildCreateModal,
   buttons,
   CREATE_FIELDS,
@@ -12,6 +11,7 @@ import {
   modals,
   parseTournamentId,
 } from '../../src/commands/turnuva.js';
+import { buildAnnouncement } from '../../src/lib/announcements.js';
 import { handleAutocomplete } from '../../src/interactions/autocompleteHandler.js';
 import { handleButton } from '../../src/interactions/buttonHandler.js';
 import { handleCommand } from '../../src/interactions/commandHandler.js';

@@ -477,9 +477,57 @@ describe('unlinkAccount', () => {
     expect(repos.transactions.unlinkAccount({ playerId: p.id })).toEqual({
       ok: true,
       osuUsername: 'oyuncu1',
+      removedFrom: [],
     });
     expect(repos.players.findById(p.id).osuUserId).toBeNull();
     expect(auditActions()).toEqual(['hesap_kaldir']);
+  });
+
+  it('başlamamış turnuvalardaki kayıtları (tüm sunucularda) siler, bitmişlere dokunmaz', () => {
+    const p = linkedPlayer(t, 1);
+    const make = (guildId, name) =>
+      repos.tournaments.create(guildId, { name, maxParticipants: 8, createdBy: ORGANIZER });
+    const open = make(GUILD_A, 'Açık');
+    const closed = make(GUILD_A, 'Kapalı');
+    const otherGuild = make(GUILD_B, 'Başka');
+    const finished = make(GUILD_A, 'Bitti');
+    for (const [guildId, id] of [
+      [GUILD_A, open],
+      [GUILD_A, closed],
+      [GUILD_B, otherGuild],
+      [GUILD_A, finished],
+    ]) {
+      repos.participants.add(guildId, id, p.id, 1, T0);
+    }
+    repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+    repos.tournaments.transitionStatus(GUILD_A, finished, 'kayit_acik', 'iptal');
+
+    const result = repos.transactions.unlinkAccount({ playerId: p.id });
+    expect(result.removedFrom).toEqual([
+      { guildId: GUILD_A, tournamentId: open },
+      { guildId: GUILD_A, tournamentId: closed },
+      { guildId: GUILD_B, tournamentId: otherGuild },
+    ]);
+    expect(repos.participants.isParticipant(GUILD_A, open, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, closed, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_B, otherGuild, p.id)).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, finished, p.id)).toBe(true);
+    const details = JSON.parse(t.db.prepare('SELECT details FROM audit_log').get().details);
+    expect(details.removedFromTournaments).toEqual([open, closed, otherGuild]);
+  });
+
+  it('devam eden turnuva engeli varsa hiçbir kayıt silinmez', () => {
+    const { tournamentId: ongoing, players } = openTournament(2);
+    const waiting = repos.tournaments.create(GUILD_A, {
+      name: 'Bekleyen',
+      maxParticipants: 8,
+      createdBy: ORGANIZER,
+    });
+    repos.participants.add(GUILD_A, waiting, players[0].id, 1, T0);
+    repos.tournaments.transitionStatus(GUILD_A, ongoing, 'kayit_acik', 'devam_ediyor');
+
+    expect(repos.transactions.unlinkAccount({ playerId: players[0].id }).ok).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, waiting, players[0].id)).toBe(true);
   });
 
   it('bağlı değilse veya oyuncu yoksa reddeder', () => {
