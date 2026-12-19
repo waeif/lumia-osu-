@@ -229,6 +229,9 @@ export function isRankAllowed(rank, { rankMin, rankMax }) {
   return Number.isInteger(rank) && rank >= rankMin && rank <= rankMax;
 }
 
+/** Oyuncu kendi isteğiyle yalnızca kayıt açıkken ayrılabilir. */
+export const LEAVE_STATUSES = Object.freeze(['kayit_acik']);
+
 /** Komut/buton katmanının kullanıcıya göstereceği katılım sonuçları. */
 const JOIN_ERRORS = Object.freeze({
   turnuva_yok: () =>
@@ -367,6 +370,47 @@ export function createTournamentService({ repos, osuApi, now = Date.now, logger 
         new Date(now()).toISOString(),
       );
       if (result !== 'eklendi') throw JOIN_ERRORS[result]();
+
+      return {
+        tournament: repos.tournaments.findById(guildId, tournamentId),
+        participantCount: repos.participants.count(guildId, tournamentId),
+      };
+    },
+
+    /**
+     * Oyuncuyu turnuvadan çıkarır; yalnızca kayıt açıkken (`kayit_acik`). Kayıt kapandıktan
+     * sonra katılımcı listesi kesinleşmiş sayılır. osu! hesabının bağlı olması gerekmez.
+     * Durum kontrolü ve silme tek SQL ifadesinde yapılır (arada kayıt kapanırsa silinmez).
+     * @param {{ guildId: string, discordId: string, tournamentId: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }}
+     * @throws {UserError}
+     */
+    leave({ guildId, discordId, tournamentId }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) {
+        throw new UserError(
+          'Bu turnuva bulunamadı.',
+          'Turnuvayı `/turnuva ayril` listesinden seç.',
+        );
+      }
+      const player = repos.players.findByDiscordId(discordId);
+      const removed =
+        player !== undefined &&
+        repos.participants.remove(guildId, tournamentId, player.id, LEAVE_STATUSES);
+
+      if (!removed) {
+        // Neden silinmediğini güncel veriden bul: kayıtlı değil mi, kayıt mı kapandı?
+        if (!player || !repos.participants.isParticipant(guildId, tournamentId, player.id)) {
+          throw new UserError(
+            'Bu turnuvaya kayıtlı değilsin.',
+            'Kayıtlı olduğun turnuvaları `/turnuva ayril` listesinde görebilirsin.',
+          );
+        }
+        throw new UserError(
+          'Kayıt kapandığı için bu turnuvadan artık ayrılamazsın.',
+          'Katılamayacaksan turnuva organizatörüne haber ver.',
+        );
+      }
 
       return {
         tournament: repos.tournaments.findById(guildId, tournamentId),

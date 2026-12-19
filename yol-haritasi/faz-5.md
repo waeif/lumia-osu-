@@ -9,7 +9,7 @@
 - [x] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
 - [x] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
 - [x] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
-- [ ] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
+- [x] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
 - [ ] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
 - [ ] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
 - [ ] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı

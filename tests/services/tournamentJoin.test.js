@@ -215,3 +215,56 @@ describe('join — rank', () => {
     await expect(join(id)).rejects.toThrow('programlama hatası');
   });
 });
+
+describe('leave', () => {
+  const leave = (tournamentId, discordId = ME) =>
+    service.leave({ guildId: GUILD_A, discordId, tournamentId });
+
+  it('kayıt açıkken ayrılır, güncel sayıyı döndürür; yeniden katılabilir', async () => {
+    const id = tournament();
+    linkedPlayer(ME);
+    await join(id);
+    expect(leave(id)).toMatchObject({ participantCount: 0, tournament: { id } });
+    await expect(join(id)).resolves.toMatchObject({ participantCount: 1 });
+  });
+
+  it('osu! hesabı sonradan kaldırılmış oyuncu da ayrılabilir', async () => {
+    const id = tournament();
+    const me = linkedPlayer(ME);
+    await join(id);
+    t.repos.players.unlinkOsuAccount(me.id);
+    expect(leave(id).participantCount).toBe(0);
+  });
+
+  it('kayıtlı değilse (hiç oyuncu kaydı olmasa bile) bunu söyler', () => {
+    const id = tournament();
+    expect(() => leave(id)).toThrow(/kayıtlı değilsin/);
+    linkedPlayer(ME);
+    expect(() => leave(id)).toThrow(/kayıtlı değilsin/);
+  });
+
+  it.each(['kayit_kapali', 'devam_ediyor'])('%s durumunda ayrılamaz, kayıt kalır', async (to) => {
+    const id = tournament();
+    const me = linkedPlayer(ME);
+    await join(id);
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'kayit_acik', to);
+    expect(() => leave(id)).toThrow(/Kayıt kapandığı için/);
+    expect(t.repos.participants.isParticipant(GUILD_A, id, me.id)).toBe(true);
+  });
+
+  it('turnuva yoksa veya başka sunucudaysa bulunamadı', async () => {
+    expect(() => leave(999)).toThrow(/bulunamadı/);
+    const other = tournament({ guildId: GUILD_B });
+    expect(() => leave(other)).toThrow(/bulunamadı/);
+  });
+
+  it('başka oyuncunun kaydına dokunmaz', async () => {
+    const id = tournament();
+    linkedPlayer(ME);
+    const rival = linkedPlayer('300000000000000040', { osuUserId: 4000 });
+    await join(id);
+    await join(id, rival.discordId);
+    leave(id);
+    expect(t.repos.participants.isParticipant(GUILD_A, id, rival.id)).toBe(true);
+  });
+});

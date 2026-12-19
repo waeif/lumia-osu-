@@ -129,19 +129,23 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * Oyuncuyu turnuvadan çıkarır; yalnızca turnuva başlamadıysa.
+     * Oyuncuyu turnuvadan çıkarır; yalnızca turnuvanın durumu `statuses` içindeyse.
+     * Durum kontrolü ve silme tek SQL ifadesindedir: arada durum değişirse silinmez.
      * @param {string} guildId
      * @param {number} tournamentId
      * @param {number} playerId
-     * @returns {boolean} false: kayıtlı değil, turnuva başlamış/bitmiş veya bu sunucuda yok
+     * @param {import('./tournamentRepository.js').TournamentStatus[]} [statuses]
+     *   Varsayılan: başlamamış turnuvalar (`kayit_acik`, `kayit_kapali`). Oyuncunun kendi
+     *   isteğiyle ayrılması `['kayit_acik']` ile çağrılır.
+     * @returns {boolean} false: kayıtlı değil, durum uygun değil veya turnuva bu sunucuda yok
      */
-    remove(guildId, tournamentId, playerId) {
+    remove(guildId, tournamentId, playerId, statuses = LEAVABLE_STATUSES) {
       return (
         deleteParticipant.run({
           guildId,
           tournamentId,
           playerId,
-          leavable: JSON.stringify(LEAVABLE_STATUSES),
+          leavable: JSON.stringify(statuses),
         }).changes === 1
       );
     },

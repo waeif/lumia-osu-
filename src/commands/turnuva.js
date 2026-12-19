@@ -21,7 +21,7 @@ import { UserError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { successEmbed, tournamentAnnouncementEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
-import { TOURNAMENT_LIMITS } from '../services/tournamentService.js';
+import { LEAVE_STATUSES, TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
 /** Oluşturma modalının customId'si. Kimlik içermez: oluşturan her zaman formu gönderen kişidir. */
 export const CREATE_MODAL_ID = 'turnuva:olustur';
@@ -66,6 +66,19 @@ export const data = new SlashCommandBuilder()
           .setMinValue(1)
           .setAutocomplete(true),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('ayril')
+      .setDescription('Kaydı hâlâ açık olan bir turnuvadan ayrılırsın')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Ayrılacağın turnuva (yalnızca kayıtlı olduklarının listesi)')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      ),
   );
 
 /**
@@ -87,6 +100,8 @@ export async function execute(interaction, ctx) {
       return olustur(interaction, ctx);
     case 'katil':
       return katil(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'ayril':
+      return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
     default:
       throw new Error(`Bilinmeyen alt komut: ${interaction.options.getSubcommand()}`);
   }
@@ -99,22 +114,39 @@ export async function execute(interaction, ctx) {
  * @returns {{ name: string, value: number }[]}
  */
 export function autocomplete(interaction, ctx) {
-  const statuses = AUTOCOMPLETE_STATUSES[interaction.options.getSubcommand(false)];
+  const subcommand = interaction.options.getSubcommand(false);
   const focused = interaction.options.getFocused(true);
-  if (!statuses || focused.name !== 'turnuva' || !interaction.guildId) return [];
-  return ctx.repos.tournaments
-    .listForAutocomplete(interaction.guildId, statuses, String(focused.value ?? ''))
-    .map((t) => ({ name: `${TOURNAMENT_STATUS_BADGES[t.status]} · ${t.name}`, value: t.id }));
+  if (focused.name !== 'turnuva' || !interaction.guildId) return [];
+  const query = String(focused.value ?? '');
+
+  let tournaments;
+  if (subcommand === 'ayril') {
+    // Kişiye özel: yalnızca kayıtlı olduğu ve hâlâ ayrılabileceği turnuvalar.
+    const player = ctx.repos.players.findByDiscordId(interaction.user.id);
+    if (!player) return [];
+    const needle = query.trim().toLocaleLowerCase('tr-TR');
+    tournaments = ctx.repos.participants
+      .listTournamentsOfPlayer(interaction.guildId, player.id, [...LEAVE_STATUSES])
+      .filter((t) => t.name.toLocaleLowerCase('tr-TR').includes(needle));
+  } else {
+    const statuses = AUTOCOMPLETE_STATUSES[subcommand];
+    if (!statuses) return [];
+    tournaments = ctx.repos.tournaments.listForAutocomplete(interaction.guildId, statuses, query);
+  }
+  return tournaments.map((t) => ({
+    name: `${TOURNAMENT_STATUS_BADGES[t.status]} · ${t.name}`,
+    value: t.id,
+  }));
 }
 
 /**
- * Duyuru butonları: `turnuva:katil:<id>`. customId'deki kimlik yalnızca hangi turnuva olduğunu
- * söyler; katılan kişi her zaman butona basan kişidir ve tüm kurallar yeniden kontrol edilir.
- * Ayrıl butonu Faz 5 görev 5'te; o zamana kadar basan kişi bilgilendirilir (bot sessiz kalmaz).
+ * Duyuru butonları: `turnuva:katil:<id>`, `turnuva:ayril:<id>`. customId'deki kimlik yalnızca
+ * hangi turnuva olduğunu söyler; işlemi yapan her zaman butona basan kişidir ve tüm kurallar
+ * yeniden kontrol edilir.
  */
 export const buttons = {
   katil: (interaction, ctx, rawId) => katil(interaction, ctx, parseTournamentId(rawId)),
-  ayril: async () => leaveNotReadyYet(),
+  ayril: (interaction, ctx, rawId) => ayril(interaction, ctx, parseTournamentId(rawId)),
 };
 
 /**
@@ -127,14 +159,6 @@ export function parseTournamentId(rawId) {
     throw new UserError('Bu buton geçersiz.', 'Turnuvanın güncel duyurusunu kullan.');
   }
   return Number(rawId);
-}
-
-/** GEÇİCİ (görev 5'e kadar): UserError, merkezi işleyicide gizli hata mesajı olarak gösterilir. */
-function leaveNotReadyYet() {
-  throw new UserError(
-    'Ayrılma butonu henüz hazır değil.',
-    'Bir sonraki güncellemeyle açılacak; kaydın şimdilik geçerli.',
-  );
 }
 
 /**
@@ -165,6 +189,39 @@ async function katil(interaction, ctx, tournamentId) {
         { tournamentName: tournament.name },
       ),
     ],
+    allowedMentions: NO_MENTIONS,
+  });
+  await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Ayrılma (komut ve buton ortak), tek tık: oyuncu yer varsa tekrar katılabildiği için
+ * onay sorulmaz. Yalnızca veritabanı işi olduğundan defer gerekmez.
+ * @param {import('discord.js').ChatInputCommandInteraction | import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function ayril(interaction, ctx, tournamentId) {
+  const { tournament, participantCount } = ctx.tournaments.leave({
+    guildId: interaction.guildId,
+    discordId: interaction.user.id,
+    tournamentId,
+  });
+
+  await interaction.reply({
+    embeds: [
+      successEmbed(
+        'Turnuvadan ayrıldın',
+        [
+          `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** turnuvasındaki kaydın silindi.`,
+          `Kontenjan: **${participantCount} / ${tournament.maxParticipants}**`,
+          '',
+          `Fikrini değiştirirsen kayıt açıkken **${EMOJI.match} Katıl** ile yeniden katılabilirsin.`,
+        ].join('\n'),
+        { tournamentName: tournament.name },
+      ),
+    ],
+    flags: MessageFlags.Ephemeral,
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);
