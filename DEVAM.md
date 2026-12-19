@@ -1,14 +1,15 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 19.12.2026 · **Faz:** 6 🔄 (görev 1 ✅) · Faz 5 ✅ (Discord denemesi bekleniyor) · Dal: `claude/zealous-gates-si08nz` · 537 test
+**Tarih:** 19.12.2026 · **Faz:** 6 ✅ (Discord denemesi bekleniyor) · Faz 7 ⬜ · Dal: `claude/zealous-gates-si08nz` · 595 test
 
 ## Tamamlananlar
-- Faz 5 tamam: `/turnuva` olustur/katil/ayril/katilimcilar/bilgi/kayit-kapat/baslat/iptal, ağaç (`services/bracket.js`), durum makinesi + denetim
-- **Plan değişti:** ana özellik RomAI mantığında kuyruk + osu! lobisi; Faz 6–10 yeniden yazıldı (YOL_HARITASI.md)
-- Faz 6 görev 1: organizatör rolü kaldırıldı (`/ayarlar` silindi); bağlı hesabı olan turnuva açar, açan kişi + "Sunucuyu Yönet" yönetir; kişi başı 1 bitmemiş turnuva
+- Faz 5: `/turnuva` komutları, ağaç, durum makinesi · Faz 6 görev 1: organizatör rolü kaldırıldı
+- Faz 6: `/eslesmeler` (▶ kendi maçı, sayfalı), `/sonuc bildir` (rakibe ✅ Onayla / ⚠️ İtiraz et, ters bildirim → itiraz), `/sonuc duzelt` (sebep + onay, itirazı da çözer), şampiyon duyurusu
+- Yeni: `services/matchResultService.js`, `transactions.reportMatchResult/disputeMatchResult`, `matches.listForResult`
 
 ## Notlar
-- osu! IRC için `bancho.js` (GPL-3.0) yerine `node:net` ile kendi istemcimiz (Faz 8) · öğrenci ayrı bot osu! hesabı açacak · `deploy-commands` eski `/ayarlar`'ı Discord'dan kaldırır
+- Skor maçtaki sırayla (`1. oyuncu-2. oyuncu`) · yönetici kendi maçında yönetici sayılmaz · `/sonuc onayla` yok (buton + yönetici bildirimi)
+- `npm run deploy-commands` ile `/eslesmeler` ve `/sonuc` Discord'a kaydedilmeli · osu! IRC: `node:net` (Faz 8)
 
 ## Sıradaki adım
-- Faz 6: `/eslesmeler`, `/sonuc bildir` + Onayla/İtiraz, `/sonuc duzelt`, şampiyon duyurusu → ardından Faz 7 (ELO + `/eslestir` kuyruğu)
+- Discord'da Faz 5–6 denemesi (4 kişilik turnuva baştan sona) → Faz 7 (ELO + `/eslestir` kuyruğu); ELO `confirmMatchResult.ratingChanges` ile bağlanacak

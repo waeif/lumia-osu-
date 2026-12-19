@@ -39,17 +39,18 @@
 
 | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|
-| `turnuva` (AC; sunucuda tek aktif turnuva varsa isteğe bağlı), `tur` (tam sayı ≥1, isteğe bağlı) | Eşleşme ağacı: tur tur, kod bloğunda hizalı tablo; maç durumları yazıyla | 🔒 | — |
+| `turnuva` (AC: başlamış/bitmiş/iptal; sunucuda tek devam eden turnuva varsa isteğe bağlı), `tur` (1–6, isteğe bağlı) | Eşleşme ağacı: tur başlıkları ("Yarı Final", "Final"), kod bloğunda hizalı satırlar, maç durumları yazıyla (Bekliyor / Bildirildi / İtiraz / Tamamlandı / Düzeltildi / Bay); kişinin kendi maçı `▶` ile işaretli ve "Sıradaki maçın" satırı; uzun ağaç (64 kişi) sayfalara bölünür, ◀️ ▶️ | 🔒 | — |
 
 ## /sonuc
 
+Skor her zaman **maçtaki sırayla** yazılır: `1. oyuncu-2. oyuncu` (ör. `3-1`); kazanan skordan anlaşılır. BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden `0 … ⌈n/2⌉−1` (BO5 → 3-0, 3-1, 3-2). Kontrol sunucu tarafında yapılır.
+
 | Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|---|
-| `bildir` | `mac` (AC: oyuncunun kendi `bekliyor` maçları; turnuva yöneticisine tüm maçlar), `kazanan` (üye), `kazanan_skor` (tam sayı), `kaybeden_skor` (tam sayı) | Oyuncu bildirirse rakibe ✅ Onayla / ⚠️ İtiraz et butonları; turnuva yöneticisi bildirirse doğrudan onaylanır | Bildirim 📢 (rakip görsün), hata 🔒 | — |
-| `onayla` | `mac` (AC: `bildirildi`/`itiraz` maçlar) | Bekleyen bildirimi kabul eder | 🔒 + kanal güncellemesi 📢 | — |
-| `duzelt` | `mac` (AC: sonuçlanmış maçlar), `kazanan`, `kazanan_skor`, `kaybeden_skor`, `sebep` (metin, ≤200, zorunlu) | Onay butonuyla sonucu değiştirir, ELO yeniden hesaplanır | Onay 🔒, sonuç 📢 | — |
+| `bildir` | `mac` (AC: kişinin kendi kesinleşmemiş maçları + yönettiği turnuvaların maçları), `skor` (metin) | Oyuncu bildirirse kanala mesaj + rakibe ✅ Onayla / ⚠️ İtiraz et (yalnızca rakip bildirim alır). Rakip de bildirirse: aynı sonuç → onay, farklı → itiraz. Maçta oynamayan turnuva yöneticisi bildirirse doğrudan kesinleşir (itirazı da böyle çözer) | Bildirim 📢, hata 🔒 | — |
+| `duzelt` | `mac` (AC: yönettiği turnuvaların bildirilmiş/itirazlı/kesinleşmiş maçları), `skor`, `sebep` (metin, ≤200, zorunlu) | ✅ Düzelt / ↩️ Vazgeç onayı (5 dk, tek kullanımlık); kanala eski sonuç + sebep ile duyuru. Kazananın sonraki maçı bildirilmiş/oynanmışsa reddedilir | Onay 🔒, sonuç 📢 | — |
 
-Skor doğrulaması: BO*n* için kazanan skoru `⌈n/2⌉`, kaybeden skoru `0 … ⌈n/2⌉−1`. Discord tarafında `min/max` verilir, sunucu tarafında yeniden kontrol edilir.
+Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, finalist) gider ve turnuva duyurusu ⚪ Tamamlandı olur. Kendi oynadığı maçta turnuva yöneticisi de oyuncu gibi davranır (doğrudan kesinleştiremez, düzeltemez).
 
 ## /siralama ve /gecmis
 
