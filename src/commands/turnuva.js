@@ -19,7 +19,7 @@ import {
 import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { buildAnnouncement, refreshAnnouncement } from '../lib/announcements.js';
-import { participantListEmbed, successEmbed } from '../lib/embeds.js';
+import { participantListEmbed, successEmbed, tournamentInfoEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
 import { LEAVE_STATUSES, TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
@@ -94,6 +94,19 @@ export const data = new SlashCommandBuilder()
           .setMinValue(1)
           .setMaxValue(MAX_PAGE),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('bilgi')
+      .setDescription('Turnuvanın durumunu, kontenjanını ve kurallarını gösterir')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Bilgisini görmek istediğin turnuva')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      ),
   );
 
 /**
@@ -104,6 +117,7 @@ export const data = new SlashCommandBuilder()
 const AUTOCOMPLETE_STATUSES = Object.freeze({
   katil: ['kayit_acik'],
   katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
+  bilgi: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
 });
 
 /**
@@ -118,6 +132,8 @@ export async function execute(interaction, ctx) {
       return katil(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'ayril':
       return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'bilgi':
+      return bilgi(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'katilimcilar':
       return katilimcilar(interaction, ctx, {
         tournamentId: interaction.options.getInteger('turnuva', true),
@@ -234,6 +250,33 @@ async function katil(interaction, ctx, tournamentId) {
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Turnuva bilgisi (yalnızca soran görür). 👤 Katılımcılar butonu aynı mesajı listenin
+ * 1. sayfasıyla değiştirir. Yalnızca veritabanı okuması olduğundan defer gerekmez.
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function bilgi(interaction, ctx, tournamentId) {
+  const { tournament, participantCount } = ctx.tournaments.getInfo({
+    guildId: interaction.guildId,
+    tournamentId,
+  });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(pageButtonId(tournament.id, 1))
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji(EMOJI.player)
+      .setLabel('Katılımcılar'),
+  );
+  await interaction.reply({
+    embeds: [tournamentInfoEmbed(tournament, participantCount)],
+    components: [row],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: NO_MENTIONS,
+  });
 }
 
 /**

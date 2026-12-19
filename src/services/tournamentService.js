@@ -379,6 +379,23 @@ export function createTournamentService({ repos, osuApi, now = Date.now, logger 
     },
 
     /**
+     * `/turnuva bilgi`: turnuva ve güncel katılımcı sayısı.
+     * @param {{ guildId: string, tournamentId: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }}
+     * @throws {UserError} Turnuva bu sunucuda yoksa
+     */
+    getInfo({ guildId, tournamentId }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) {
+        throw new UserError(
+          'Bu turnuva bulunamadı.',
+          'Turnuvayı `/turnuva bilgi` listesinden seç.',
+        );
+      }
+      return { tournament, participantCount: repos.participants.count(guildId, tournamentId) };
+    },
+
+    /**
      * `/turnuva katilimcilar`: sayfa başına 10 katılımcı. Sayfa numarası son sayfayı aşarsa son
      * sayfa gösterilir (kullanıcı boş sayfa görmez).
      * @param {{ guildId: string, tournamentId: number, page?: number }} input

@@ -319,3 +319,21 @@ describe('listParticipants', () => {
     );
   });
 });
+
+describe('getInfo', () => {
+  it('turnuvayı ve güncel katılımcı sayısını döndürür', async () => {
+    const id = tournament();
+    linkedPlayer(ME);
+    await join(id);
+    expect(service.getInfo({ guildId: GUILD_A, tournamentId: id })).toMatchObject({
+      tournament: { id, guildId: GUILD_A },
+      participantCount: 1,
+    });
+  });
+
+  it('başka sunucunun turnuvası bulunamaz', () => {
+    const other = tournament({ guildId: GUILD_B });
+    expect(() => service.getInfo({ guildId: GUILD_A, tournamentId: other })).toThrow(/bulunamadı/);
+    expect(() => service.getInfo({ guildId: GUILD_A, tournamentId: 999 })).toThrow(/bulunamadı/);
+  });
+});
