@@ -9,8 +9,7 @@
 - Durum makinesi `lib/tournamentStatus.js`; repository kural dışı geçişi reddeder; tüm geçişler `audit_log`'da `{from,to}` (yeni: `turnuva_tamamla`)
 
 ## Notlar
-- Faz 6'nın `services/bracket.js` maddeleri (tohumlama, BAY, yerleşim, boş maçlar, 2/3/5/8/13/16 testleri) Faz 5'te yapıldı; Faz 6'da işaretlenmeli
-- Öğrencinin gerçek Discord'da denemesi bekleniyor (`npm run deploy-commands`); bekleyen onaylar bot yeniden başlarsa kaybolur (iptal)
+- Faz 6'nın `services/bracket.js` maddeleri (tohumlama, BAY, yerleşim, boş maçlar, testler) Faz 5'te yapıldı, Faz 6'da işaretlenmeli · Discord denemesi bekleniyor (`npm run deploy-commands`)
 
 ## Sıradaki adım
 - Discord denemesi → Faz 5 kabul kriterleri → PR · ardından Faz 6 (`/eslesmeler`, `/sonuc`)
