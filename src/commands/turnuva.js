@@ -29,6 +29,7 @@ import {
   warningEmbed,
 } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
+import { foldForSearch } from '../lib/searchText.js';
 import {
   CANCELLABLE_STATUSES,
   LEAVE_STATUSES,
@@ -216,10 +217,10 @@ export function autocomplete(interaction, ctx) {
     // Kişiye özel: yalnızca kayıtlı olduğu ve hâlâ ayrılabileceği turnuvalar.
     const player = ctx.repos.players.findByDiscordId(interaction.user.id);
     if (!player) return [];
-    const needle = query.trim().toLocaleLowerCase('tr-TR');
+    const needle = foldForSearch(query.trim());
     tournaments = ctx.repos.participants
       .listTournamentsOfPlayer(interaction.guildId, player.id, [...LEAVE_STATUSES])
-      .filter((t) => t.name.toLocaleLowerCase('tr-TR').includes(needle));
+      .filter((t) => foldForSearch(t.name).includes(needle));
   } else {
     const statuses = AUTOCOMPLETE_STATUSES[subcommand];
     if (!statuses) return [];

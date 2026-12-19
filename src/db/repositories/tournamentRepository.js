@@ -6,6 +6,7 @@
  * verilir ve SQL'de `json_each` ile açılır; böylece SQL metni hiç değişmez, birleştirme yapılmaz.
  */
 import { isUniqueViolation } from '../errors.js';
+import { foldForSearch } from '../../lib/searchText.js';
 import { escapeLike } from '../pagination.js';
 
 /** @typedef {'kayit_acik' | 'kayit_kapali' | 'devam_ediyor' | 'tamamlandi' | 'iptal'} TournamentStatus */
@@ -82,7 +83,7 @@ export function createTournamentRepository(db) {
       FROM tournaments
      WHERE guild_id = @guildId
        AND status IN (SELECT value FROM json_each(@statuses))
-       AND name LIKE @pattern ESCAPE '\\'
+       AND lumia_fold(name) LIKE @pattern ESCAPE '\\'
      ORDER BY created_at DESC, id DESC
      LIMIT ${AUTOCOMPLETE_LIMIT}`);
   // Koşullu güncelleme: durum hâlâ beklenen değerdeyse değişir. Aynı anda iki istek gelirse
@@ -139,7 +140,8 @@ export function createTournamentRepository(db) {
     },
 
     /**
-     * Otomatik tamamlama: ada göre arar, en yeni turnuvalar önce, en fazla 25 sonuç.
+     * Otomatik tamamlama: ada göre arar (Türkçe harf ve büyük/küçük harf duyarsız: "kis" →
+     * "Kış Kupası"), en yeni turnuvalar önce, en fazla 25 sonuç.
      * @param {string} guildId
      * @param {TournamentStatus | TournamentStatus[]} statuses
      * @param {string} [query] Kullanıcının yazdığı metin (boşsa hepsi)
@@ -149,7 +151,7 @@ export function createTournamentRepository(db) {
       return selectForAutocomplete.all({
         guildId,
         statuses: toJsonList(statuses),
-        pattern: `%${escapeLike(query.trim())}%`,
+        pattern: `%${escapeLike(foldForSearch(query.trim()))}%`,
       });
     },
 

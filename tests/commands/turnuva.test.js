@@ -803,6 +803,71 @@ describe('/turnuva bilgi', () => {
   });
 });
 
+describe('otomatik tamamlama: tüm alt komutlar (görev 11)', () => {
+  const subcommandsWithTournament = () =>
+    data
+      .toJSON()
+      .options.filter((sub) => sub.options?.some((o) => o.name === 'turnuva'))
+      .map((sub) => [sub.name, sub.options.find((o) => o.name === 'turnuva')]);
+
+  it('turnuva seçeneği olan her alt komutta öneri açık ve seçenek zorunlu tam sayı', () => {
+    const subs = subcommandsWithTournament();
+    expect(subs.map(([name]) => name).sort()).toEqual(
+      ['ayril', 'bilgi', 'iptal', 'katil', 'katilimcilar', 'kayit-kapat'].sort(),
+    );
+    for (const [, option] of subs) {
+      expect(option).toMatchObject({ type: 4, required: true, autocomplete: true, min_value: 1 });
+    }
+  });
+
+  it('her alt komut önerisi yalnızca bu sunucunun turnuvalarını, Türkçe aramayla verir', () => {
+    const mine = t.repos.tournaments.create(GUILD_A, {
+      name: 'Kış Kupası',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    t.repos.tournaments.create('222222222222222222', {
+      name: 'Kış Kupası',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    // ayril önerisi kişiye özel: kişi bu sunucudaki turnuvaya kayıtlı olsun.
+    const me = t.repos.players.getOrCreate(ORGANIZER);
+    t.repos.participants.add(GUILD_A, mine, me.id, null);
+
+    for (const [subcommand] of subcommandsWithTournament()) {
+      const choices = autocomplete(
+        {
+          guildId: GUILD_A,
+          user: { id: ORGANIZER },
+          options: {
+            getSubcommand: () => subcommand,
+            getFocused: () => ({ name: 'turnuva', value: 'KIS' }),
+          },
+        },
+        ctx,
+      );
+      expect(choices, subcommand).toEqual([{ name: '🟢 Kayıt açık · Kış Kupası', value: mine }]);
+    }
+  });
+
+  it('turnuva dışındaki bir seçenekte öneri verilmez', () => {
+    t.repos.tournaments.create(GUILD_A, { name: 'Kupa', maxParticipants: 4, createdBy: ORGANIZER });
+    const choices = autocomplete(
+      {
+        guildId: GUILD_A,
+        user: { id: ORGANIZER },
+        options: {
+          getSubcommand: () => 'katilimcilar',
+          getFocused: () => ({ name: 'sayfa', value: '1' }),
+        },
+      },
+      ctx,
+    );
+    expect(choices).toEqual([]);
+  });
+});
+
 describe('turnuva otomatik tamamlama', () => {
   function acInteraction({ subcommand = 'katil', value = '', guildId = GUILD_A } = {}) {
     return {
