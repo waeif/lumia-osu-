@@ -4,6 +4,9 @@
  * tarafında `requireOrganizer` ile kontrol edilir.
  */
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
@@ -13,7 +16,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { EMOJI } from '../lib/constants.js';
-import { tournamentCreatedEmbed } from '../lib/embeds.js';
+import { infoEmbed, successEmbed, tournamentAnnouncementEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
 import { TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
@@ -30,6 +33,14 @@ export const CREATE_FIELDS = Object.freeze({
 });
 
 const NO_MENTIONS = Object.freeze({ parse: [] });
+
+/**
+ * Duyuru butonlarının customId'leri: `turnuva:katil:<id>`, `turnuva:ayril:<id>`.
+ * Kimlik yalnızca hangi turnuva olduğunu söyler; yetki ve kayıt her basışta yeniden kontrol edilir.
+ * @param {'katil' | 'ayril'} action
+ * @param {number} tournamentId
+ */
+export const announcementButtonId = (action, tournamentId) => `turnuva:${action}:${tournamentId}`;
 
 export const data = new SlashCommandBuilder()
   .setName('turnuva')
@@ -52,6 +63,29 @@ export async function execute(interaction, ctx) {
     default:
       throw new Error(`Bilinmeyen alt komut: ${interaction.options.getSubcommand()}`);
   }
+}
+
+/**
+ * Duyuru butonları. GEÇİCİ: katılma/ayrılma kuralları Faz 5 görev 4 ve 5'te yazılacak;
+ * o zamana kadar basan kişi bilgilendirilir (bot asla sessiz kalmaz).
+ */
+export const buttons = {
+  katil: (interaction) => notReadyYet(interaction),
+  ayril: (interaction) => notReadyYet(interaction),
+};
+
+/** @param {import('discord.js').ButtonInteraction} interaction */
+async function notReadyYet(interaction) {
+  await interaction.reply({
+    embeds: [
+      infoEmbed(
+        'Kayıt butonları henüz hazır değil',
+        'Katılma ve ayrılma bir sonraki güncellemeyle açılacak. Duyuru mesajı yerinde kalacak; o zaman buradan katılabilirsin.',
+      ),
+    ],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: NO_MENTIONS,
+  });
 }
 
 /** Modallar: `turnuva:olustur` → formu doğrula ve turnuvayı oluştur. */
@@ -131,6 +165,39 @@ export function buildCreateModal() {
 }
 
 /**
+ * Duyuru mesajının tamamı: embed + ⚔️ Katıl / 🚪 Ayrıl. Turnuvanın durumundan ve katılımcı
+ * sayısından üretilir; katılım değişince aynı fonksiyonla mesaj güncellenir.
+ * - Katıl: yalnızca kayıt açıkken ve kontenjan dolu değilken etkin.
+ * - Ayrıl: yalnızca kayıt açıkken etkin.
+ * Kullanılamayan buton gizlenmez, devre dışı gösterilir.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {number} participantCount
+ */
+export function buildAnnouncement(tournament, participantCount) {
+  const open = tournament.status === 'kayit_acik';
+  const full = participantCount >= tournament.maxParticipants;
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(announcementButtonId('katil', tournament.id))
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji(EMOJI.match)
+      .setLabel(open && full ? 'Kontenjan dolu' : 'Katıl')
+      .setDisabled(!open || full),
+    new ButtonBuilder()
+      .setCustomId(announcementButtonId('ayril', tournament.id))
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🚪')
+      .setLabel('Ayrıl')
+      .setDisabled(!open),
+  );
+  return {
+    embeds: [tournamentAnnouncementEmbed(tournament, participantCount)],
+    components: [row],
+    allowedMentions: NO_MENTIONS,
+  };
+}
+
+/**
  * Adım 1: yetkiyi kontrol eder ve formu açar. Modal açılmadan önce defer yapılamaz;
  * yalnızca hızlı bir veritabanı okuması yapılır.
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
@@ -143,6 +210,8 @@ async function olustur(interaction, ctx) {
 
 /**
  * Adım 2: form gönderildi. Yetki YENİDEN kontrol edilir (form açıkken rol alınmış olabilir).
+ * Duyuru, formun herkese açık yanıtı olarak kanala gider (botun kanala ayrıca yazma izni
+ * gerekmez); mesajın yeri canlı güncelleme için saklanır. Organizatör ayrıca gizli onay alır.
  * @param {import('discord.js').ModalSubmitInteraction} interaction
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  */
@@ -162,8 +231,28 @@ async function olusturGonder(interaction, ctx) {
     },
   });
 
-  await interaction.reply({
-    embeds: [tournamentCreatedEmbed(tournament)],
+  const response = await interaction.reply({
+    ...buildAnnouncement(tournament, 0),
+    withResponse: true,
+  });
+  const message = response?.resource?.message;
+  if (message) {
+    ctx.tournaments.attachAnnouncement({
+      guildId: interaction.guildId,
+      tournamentId: tournament.id,
+      channelId: message.channelId,
+      messageId: message.id,
+    });
+  }
+
+  await interaction.followUp({
+    embeds: [
+      successEmbed(
+        'Turnuva oluşturuldu',
+        `Duyuru bu kanala gönderildi. Oyuncular duyurudaki **${EMOJI.match} Katıl** butonuyla kayıt olabilir.`,
+        { tournamentName: tournament.name },
+      ),
+    ],
     flags: MessageFlags.Ephemeral,
     allowedMentions: NO_MENTIONS,
   });

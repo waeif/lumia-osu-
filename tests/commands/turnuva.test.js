@@ -1,7 +1,9 @@
-import { MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+import { ButtonStyle, MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildAnnouncement,
   buildCreateModal,
+  buttons,
   CREATE_FIELDS,
   CREATE_MODAL_ID,
   data,
@@ -17,13 +19,15 @@ import { createTestDb, GUILD_A } from '../helpers/db.js';
 const ORGANIZER = '300000000000000001';
 const ADMIN_ID = '300000000000000002';
 const ORG_ROLE = '500000000000000001';
+const CHANNEL = '600000000000000001';
+const MESSAGE = '700000000000000001';
 
 let t, ctx, commands;
 beforeEach(() => {
   t = createTestDb();
   t.repos.guildSettings.setOrganizerRole(GUILD_A, ORG_ROLE, ADMIN_ID);
   ctx = { repos: t.repos, tournaments: createTournamentService({ repos: t.repos }) };
-  commands = new Map([['turnuva', { data, execute, modals }]]);
+  commands = new Map([['turnuva', { data, execute, modals, buttons }]]);
 });
 afterEach(() => t.close());
 
@@ -56,8 +60,11 @@ function fakeInteraction({ memberValue = organizer(), fields = FORM, customId } 
     options: { getSubcommand: () => 'olustur' },
     fields: { getTextInputValue: (id) => fields[id] ?? '' },
     showModal: vi.fn(async () => {}),
-    reply: vi.fn(async () => {
+    reply: vi.fn(async (options) => {
       interaction.replied = true;
+      return options?.withResponse
+        ? { resource: { message: { id: MESSAGE, channelId: CHANNEL } } }
+        : undefined;
     }),
     editReply: vi.fn(async () => {}),
     followUp: vi.fn(async () => {}),
@@ -71,6 +78,7 @@ const submit = (opts) => {
   return handleModal(interaction, commands, ctx, quietLogger()).then(() => interaction);
 };
 const lastReply = (interaction) => interaction.reply.mock.calls.at(-1)[0];
+const lastFollowUp = (interaction) => interaction.followUp.mock.calls.at(-1)[0];
 const tournamentCount = () => t.db.prepare('SELECT COUNT(*) AS n FROM tournaments').get().n;
 
 describe('/turnuva tanımı', () => {
@@ -125,27 +133,57 @@ describe('/turnuva olustur — komut', () => {
 });
 
 describe('/turnuva olustur — form gönderimi', () => {
-  it('turnuvayı oluşturur: ephemeral başarı, durum rozeti, bahsetme kapalı', async () => {
+  it('duyuruyu kanala gönderir: herkese açık, mor embed, rozet, butonlar, bahsetme kapalı', async () => {
     const interaction = await submit();
 
-    const reply = lastReply(interaction);
-    expect(reply.flags).toBe(MessageFlags.Ephemeral);
-    expect(reply.allowedMentions).toEqual({ parse: [] });
-    const embed = reply.embeds[0].data;
-    expect(embed.color).toBe(COLORS.success);
+    const announcement = lastReply(interaction);
+    expect(announcement.flags).toBeUndefined(); // ephemeral DEĞİL: herkes görür
+    expect(announcement.withResponse).toBe(true);
+    expect(announcement.allowedMentions).toEqual({ parse: [] });
+    const embed = announcement.embeds[0].data;
+    expect(embed.color).toBe(COLORS.info);
+    expect(embed.title).toBe('🏆 Kış Kupası');
     expect(embed.footer.text).toBe('Lumia • Kış Kupası');
-    const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
-    expect(Object.values(fields)).toEqual(
-      expect.arrayContaining(['🟢 Kayıt açık', '0 / 16', 'BO5', '#1.000 – #50.000']),
-    );
+    expect(embed.fields.map((f) => f.value)).toEqual([
+      '🟢 Kayıt açık',
+      '0 / 16',
+      'BO5',
+      '#1.000 – #50.000',
+    ]);
+    const [join, leave] = announcement.components[0].toJSON().components;
+    expect(join).toMatchObject({ label: 'Katıl', style: ButtonStyle.Primary, disabled: false });
+    expect(leave).toMatchObject({ label: 'Ayrıl', style: ButtonStyle.Secondary, disabled: false });
 
-    const row = t.db.prepare('SELECT guild_id, name, status, created_by FROM tournaments').get();
+    const row = t.db
+      .prepare(
+        'SELECT id, guild_id, name, status, created_by, announcement_channel_id, announcement_message_id FROM tournaments',
+      )
+      .get();
     expect(row).toEqual({
+      id: row.id,
       guild_id: GUILD_A,
       name: 'Kış Kupası',
       status: 'kayit_acik',
       created_by: ORGANIZER,
+      announcement_channel_id: CHANNEL,
+      announcement_message_id: MESSAGE,
     });
+    expect(join.custom_id).toBe(`turnuva:katil:${row.id}`);
+    expect(leave.custom_id).toBe(`turnuva:ayril:${row.id}`);
+  });
+
+  it('organizatöre yalnızca kendisinin göreceği onay gider', async () => {
+    const interaction = await submit();
+    const confirmation = lastFollowUp(interaction);
+    expect(confirmation.flags).toBe(MessageFlags.Ephemeral);
+    expect(confirmation.embeds[0].data.color).toBe(COLORS.success);
+    expect(confirmation.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it('@everyone içeren açıklama kimseyi etiketlemez', async () => {
+    const interaction = await submit();
+    expect(lastReply(interaction).allowedMentions).toEqual({ parse: [] });
+    expect(lastReply(interaction).embeds[0].data.description).toContain('@everyone gelsin');
   });
 
   it('yetki gönderimde yeniden kontrol edilir (form açıkken rol alınmış olabilir)', async () => {
@@ -154,7 +192,7 @@ describe('/turnuva olustur — form gönderimi', () => {
     expect(tournamentCount()).toBe(0);
   });
 
-  it('hatalı alanı söyleyen hata; hiçbir şey yazılmaz', async () => {
+  it('hatalı alanı söyleyen hata; duyuru gönderilmez, hiçbir şey yazılmaz', async () => {
     const interaction = await submit({
       fields: { ...FORM, [CREATE_FIELDS.maxParticipants]: '100' },
     });
@@ -172,8 +210,58 @@ describe('/turnuva olustur — form gönderimi', () => {
     expect(tournamentCount()).toBe(1);
   });
 
-  it('Markdown içeren ad embed içinde kaçışlanır', async () => {
+  it('Markdown içeren ad duyuru başlığında kaçışlanır', async () => {
     const interaction = await submit({ fields: { ...FORM, [CREATE_FIELDS.name]: '**Kalın**' } });
-    expect(lastReply(interaction).embeds[0].data.description).toContain('\\*\\*Kalın\\*\\*');
+    expect(lastReply(interaction).embeds[0].data.title).toBe('🏆 \\*\\*Kalın\\*\\*');
+  });
+});
+
+describe('buildAnnouncement (butonların durumu)', () => {
+  const tournament = (overrides = {}) => ({
+    id: 7,
+    guildId: GUILD_A,
+    name: 'Kupa',
+    description: null,
+    status: 'kayit_acik',
+    maxParticipants: 4,
+    bestOf: 1,
+    rankMin: null,
+    rankMax: null,
+    createdBy: ORGANIZER,
+    ...overrides,
+  });
+  const buttonsOf = (message) => message.components[0].toJSON().components;
+
+  it('kayıt açık ve yer varken iki buton da etkin', () => {
+    const [join, leave] = buttonsOf(buildAnnouncement(tournament(), 3));
+    expect(join.disabled).toBe(false);
+    expect(leave.disabled).toBe(false);
+  });
+
+  it('kontenjan dolunca Katıl devre dışı ve yazıyla "Kontenjan dolu"; Ayrıl etkin', () => {
+    const message = buildAnnouncement(tournament(), 4);
+    const [join, leave] = buttonsOf(message);
+    expect(join).toMatchObject({ disabled: true, label: 'Kontenjan dolu' });
+    expect(leave.disabled).toBe(false);
+    expect(message.embeds[0].data.fields[1].value).toBe('4 / 4 · dolu');
+  });
+
+  it.each(['kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'])(
+    '%s durumunda iki buton da gizlenmez, devre dışı gösterilir',
+    (status) => {
+      const [join, leave] = buttonsOf(buildAnnouncement(tournament({ status }), 2));
+      expect(join).toMatchObject({ disabled: true, label: 'Katıl' });
+      expect(leave.disabled).toBe(true);
+    },
+  );
+});
+
+describe('duyuru butonları (geçici)', () => {
+  it.each(['katil', 'ayril'])('%s: basan kişi gizli bir bilgi mesajı alır', async (action) => {
+    const interaction = fakeInteraction({ customId: `turnuva:${action}:1` });
+    await buttons[action](interaction, ctx, '1');
+    const reply = lastReply(interaction);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.embeds[0].data.color).toBe(COLORS.info);
   });
 });
