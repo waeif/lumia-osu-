@@ -70,6 +70,16 @@ describe('participantRepository.remove', () => {
     expect(repos.participants.isParticipant(GUILD_A, tId, p.id)).toBe(true);
   });
 
+  it('durum listesi verilirse yalnızca o durumlarda çıkarır', () => {
+    const tId = tournament();
+    const p = player(1);
+    repos.participants.add(GUILD_A, tId, p.id, null, NOW);
+    repos.tournaments.transitionStatus(GUILD_A, tId, 'kayit_acik', 'kayit_kapali', NOW);
+    expect(repos.participants.remove(GUILD_A, tId, p.id, ['kayit_acik'])).toBe(false);
+    expect(repos.participants.isParticipant(GUILD_A, tId, p.id)).toBe(true);
+    expect(repos.participants.remove(GUILD_A, tId, p.id)).toBe(true); // varsayılan: başlamamış
+  });
+
   it('başka sunucudan çıkarma yapılamaz', () => {
     const tId = tournament();
     const p = player(1);

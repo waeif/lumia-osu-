@@ -31,7 +31,7 @@
 | `baslat` | `turnuva` (AC, `kayit_acik`/`kayit_kapali`) | Onay butonu → ağacı üretir, ilk turu duyurur | Onay 🔒, eşleşmeler 📢 | ✅ |
 | `iptal` | `turnuva` (AC, bitmemişler), `sebep` (metin, ≤200, isteğe bağlı) | Onay butonuyla iptal | Onay 🔒, duyuru 📢 | — |
 | `katil` | `turnuva` (AC, `kayit_acik`) | Kayıt olur (rank aralığı varsa güncel rank kontrolü) | 🔒 | ✅ |
-| `ayril` | `turnuva` (AC, oyuncunun kayıtlı olduğu, başlamamış) | Onay butonuyla ayrılır | 🔒 | — |
+| `ayril` | `turnuva` (AC, oyuncunun kayıtlı olduğu, kaydı açık) | Tek tıkla ayrılır (yer varsa yeniden katılabildiği için onay sorulmaz); duyurudaki 🚪 Ayrıl butonu da aynı işi yapar | 🔒 | — |
 | `bilgi` | `turnuva` (AC, hepsi) | Durum rozeti, kontenjan, BO, rank aralığı, organizatör | 🔒 | — |
 | `katilimcilar` | `turnuva` (AC), `sayfa` (tam sayı ≥1, isteğe bağlı) | Seribaşı sıralı liste, sayfa başına 10, ◀️ ▶️ | 🔒 | — |
 

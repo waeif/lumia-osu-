@@ -29,7 +29,7 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/turnuva baslat` | ❌ | ❌ | ❌ | ✅ | ✅ | ≥ 2 katılımcı |
 | `/turnuva iptal` | ❌ | ❌ | ❌ | ✅ | ✅ | Bitmemiş turnuva |
 | `/turnuva katil` | ❌ | 🔸 | 🔸 | 🔸 | 🔸 | `kayit_acik`, kontenjan, rank aralığı |
-| `/turnuva ayril` | ❌ | 🔸 | 🔸 | 🔸 | 🔸 | Kayıtlı + turnuva başlamamış |
+| `/turnuva ayril` | ❌ | 🔸 | 🔸 | 🔸 | 🔸 | Kayıtlı + kayıt açık (`kayit_acik`) |
 | `/turnuva bilgi` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/turnuva katilimcilar` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/eslesmeler` | ✅ | ✅ | ✅ | ✅ | ✅ | |

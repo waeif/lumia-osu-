@@ -379,12 +379,45 @@ describe('/turnuva katil ve ⚔️ Katıl butonu', () => {
     expect(parseTournamentId('42')).toBe(42);
   });
 
-  it('🚪 Ayrıl şimdilik gizli bir "henüz hazır değil" mesajı verir', async () => {
-    const interaction = joinInteraction({ customId: `turnuva:ayril:${tournamentId}` });
+  it('🚪 Ayrıl butonu: tek tıkla ayrılır, gizli onay, duyuru güncellenir', async () => {
+    await runCommand(joinInteraction());
+    const interaction = joinInteraction({
+      customId: `turnuva:ayril:${tournamentId}`,
+      viaButton: true,
+    });
     await handleButton(interaction, commands, ctx, quietLogger());
+
     const reply = lastReply(interaction);
     expect(reply.flags).toBe(MessageFlags.Ephemeral);
-    expect(reply.embeds[0].data.description).toContain('henüz hazır değil');
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    expect(reply.embeds[0].data.color).toBe(COLORS.success);
+    expect(reply.embeds[0].data.description).toContain('0 / 16');
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(0);
+    const payload = announcement.edit.mock.calls.at(-1)[0];
+    expect(payload.embeds[0].data.fields[1].value).toBe('0 / 16');
+  });
+
+  it('/turnuva ayril: kayıt kapandıysa ne yapacağını söyler, kayıt kalır', async () => {
+    await runCommand(joinInteraction());
+    t.repos.tournaments.transitionStatus(GUILD_A, tournamentId, 'kayit_acik', 'kayit_kapali');
+    const interaction = joinInteraction();
+    interaction.options.getSubcommand = () => 'ayril';
+    await runCommand(interaction);
+
+    const reply = lastReply(interaction);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.embeds[0].data.description).toContain('organizatör');
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(1);
+  });
+
+  it('kayıtlı olmayan Ayrıl’a basarsa bilgilendirilir, duyuru değişmez', async () => {
+    const interaction = joinInteraction({
+      customId: `turnuva:ayril:${tournamentId}`,
+      viaButton: true,
+    });
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(lastReply(interaction).embeds[0].data.description).toContain('kayıtlı değilsin');
+    expect(announcement.edit).not.toHaveBeenCalled();
   });
 });
 
@@ -421,6 +454,34 @@ describe('turnuva otomatik tamamlama', () => {
     create(GUILD_A, 'Yaz Kupası');
     const choices = autocomplete(acInteraction({ value: 'yaz' }), ctx);
     expect(choices.map((c) => c.name)).toEqual(['🟢 Kayıt açık · Yaz Kupası']);
+  });
+
+  it('ayril: yalnızca kişinin kayıtlı olduğu ve kaydı açık turnuvalar', async () => {
+    const me = t.repos.players.getOrCreate(ORGANIZER);
+    const joined = create(GUILD_A, 'Kayıtlı Kupa');
+    const closed = create(GUILD_A, 'Kapanmış Kupa');
+    create(GUILD_A, 'Kayıtsız Kupa');
+    t.repos.participants.add(GUILD_A, joined, me.id, null);
+    t.repos.participants.add(GUILD_A, closed, me.id, null);
+    t.repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+
+    const interaction = { ...acInteraction({ subcommand: 'ayril' }), user: { id: ORGANIZER } };
+    expect(autocomplete(interaction, ctx)).toEqual([
+      { name: '🟢 Kayıt açık · Kayıtlı Kupa', value: joined },
+    ]);
+    const filtered = {
+      ...acInteraction({ subcommand: 'ayril', value: 'KIŞ' }),
+      user: { id: ORGANIZER },
+    };
+    expect(autocomplete(filtered, ctx)).toEqual([]);
+  });
+
+  it('ayril: oyuncu kaydı olmayan kişiye boş liste', () => {
+    const interaction = {
+      ...acInteraction({ subcommand: 'ayril' }),
+      user: { id: '300000000000000077' },
+    };
+    expect(autocomplete(interaction, ctx)).toEqual([]);
   });
 
   it('bilinmeyen alt komut veya sunucu yoksa boş liste', () => {
