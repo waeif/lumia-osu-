@@ -296,6 +296,47 @@ export function tournamentAnnouncementEmbed(tournament, participantCount) {
   });
 }
 
+/**
+ * ISO 8601 zamanını Discord zaman damgasına çevirir (her kullanıcı kendi saat diliminde görür).
+ * @param {string} iso
+ * @returns {string} Ör. "<t:1766145600:f>"
+ */
+function discordTime(iso) {
+  return `<t:${Math.floor(Date.parse(iso) / 1000)}:f>`;
+}
+
+/**
+ * /turnuva bilgi (yalnızca soran görür): duyurudaki bilgiler + zaman çizelgesi ve iptal sebebi.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {number} participantCount
+ */
+export function tournamentInfoEmbed(tournament, participantCount) {
+  const timeline = [`Oluşturuldu: ${discordTime(tournament.createdAt)}`];
+  if (tournament.startedAt) timeline.push(`Başladı: ${discordTime(tournament.startedAt)}`);
+  if (tournament.finishedAt) {
+    const label = tournament.status === 'iptal' ? 'İptal edildi' : 'Bitti';
+    timeline.push(`${label}: ${discordTime(tournament.finishedAt)}`);
+  }
+  const fields = [
+    ...tournamentFields(tournament, participantCount),
+    { name: '📅 Zaman çizelgesi', value: timeline.join('\n') },
+  ];
+  if (tournament.status === 'iptal' && tournament.cancelReason) {
+    fields.push({ name: '🔴 İptal sebebi', value: escapeMarkdown(tournament.cancelReason) });
+  }
+
+  const lines = [];
+  if (tournament.description) lines.push(escapeMarkdown(tournament.description), '');
+  lines.push(`Organizatör: <@${tournament.createdBy}>`);
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.tournament} ${escapeMarkdown(tournament.name)}`,
+    description: lines.join('\n'),
+    fields,
+    tournamentName: tournament.name,
+  });
+}
+
 /** Katılımcı tablosunda osu! kullanıcı adının sütun genişliği (osu! adları en fazla 15 karakter). */
 const NAME_COLUMN = 15;
 

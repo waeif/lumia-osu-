@@ -15,6 +15,7 @@ import {
   successEmbed,
   tournamentAnnouncementEmbed,
   tournamentFields,
+  tournamentInfoEmbed,
   truncate,
   verificationEmbed,
   warningEmbed,
@@ -284,5 +285,72 @@ describe('participantListEmbed', () => {
     expect(description).toContain('/turnuva katil');
     const closed = participantListEmbed({ ...tournament, status: 'iptal' }, page([])).data;
     expect(closed.description).not.toContain('/turnuva katil');
+  });
+});
+
+describe('tournamentInfoEmbed', () => {
+  const base = {
+    id: 1,
+    name: 'Kış Kupası',
+    description: '**Kurallar** #kurallar',
+    status: 'kayit_acik',
+    maxParticipants: 16,
+    bestOf: 5,
+    rankMin: 1000,
+    rankMax: 50000,
+    createdBy: '300000000000000001',
+    cancelReason: null,
+    createdAt: '2026-12-19T12:00:00.000Z',
+    startedAt: null,
+    finishedAt: null,
+  };
+  const field = (embed, name) => embed.fields.find((f) => f.name.includes(name))?.value;
+
+  it('durum, kontenjan, BO, rank, organizatör ve oluşturulma zamanı', () => {
+    const embed = tournamentInfoEmbed(base, 3).data;
+    expect(embed.color).toBe(COLORS.info);
+    expect(embed.title).toBe('🏆 Kış Kupası');
+    expect(embed.description).toContain('Organizatör: <@300000000000000001>');
+    expect(embed.description).toContain('\\*\\*Kurallar\\*\\*');
+    expect(embed.fields.slice(0, 4).map((f) => f.value)).toEqual([
+      '🟢 Kayıt açık',
+      '3 / 16',
+      'BO5',
+      '#1.000 – #50.000',
+    ]);
+    const unix = Date.parse(base.createdAt) / 1000;
+    expect(field(embed, 'Zaman')).toBe(`Oluşturuldu: <t:${unix}:f>`);
+    expect(field(embed, 'İptal')).toBeUndefined();
+    expect(embed.footer.text).toBe('Lumia • Kış Kupası');
+  });
+
+  it('başlayan ve biten turnuvada zaman çizelgesi tamamlanır', () => {
+    const embed = tournamentInfoEmbed(
+      {
+        ...base,
+        status: 'tamamlandi',
+        startedAt: '2026-12-20T12:00:00.000Z',
+        finishedAt: '2026-12-21T12:00:00.000Z',
+      },
+      16,
+    ).data;
+    const timeline = field(embed, 'Zaman');
+    expect(timeline).toContain('Başladı: <t:');
+    expect(timeline).toContain('Bitti: <t:');
+    expect(embed.fields[0].value).toBe('⚪ Tamamlandı');
+  });
+
+  it('iptal edilen turnuvada iptal zamanı ve kaçışlı sebep gösterilir', () => {
+    const embed = tournamentInfoEmbed(
+      {
+        ...base,
+        status: 'iptal',
+        cancelReason: '_yetersiz_ katılım',
+        finishedAt: '2026-12-20T12:00:00.000Z',
+      },
+      1,
+    ).data;
+    expect(field(embed, 'Zaman')).toContain('İptal edildi: <t:');
+    expect(field(embed, 'İptal sebebi')).toBe('\\_yetersiz\\_ katılım');
   });
 });

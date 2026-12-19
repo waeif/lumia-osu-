@@ -516,6 +516,84 @@ describe('/turnuva katilimcilar', () => {
   });
 });
 
+describe('/turnuva bilgi', () => {
+  let tournamentId;
+  beforeEach(() => {
+    tournamentId = t.repos.tournaments.create(GUILD_A, {
+      name: 'Bilgi Kupası',
+      description: '@everyone hoş geldiniz',
+      maxParticipants: 8,
+      bestOf: 3,
+      createdBy: ORGANIZER,
+    });
+  });
+
+  function infoInteraction({ guildId = GUILD_A } = {}) {
+    const interaction = fakeInteraction({ memberValue: player() });
+    interaction.guildId = guildId;
+    interaction.options = { getSubcommand: () => 'bilgi', getInteger: () => tournamentId };
+    return interaction;
+  }
+
+  it('herkes kullanabilir; gizli yanıt, bahsetme kapalı, 👤 Katılımcılar butonu', async () => {
+    const interaction = infoInteraction();
+    await runCommand(interaction);
+
+    const reply = lastReply(interaction);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    const embed = reply.embeds[0].data;
+    expect(embed.title).toBe('🏆 Bilgi Kupası');
+    expect(embed.fields.map((f) => f.value)).toEqual(
+      expect.arrayContaining(['🟢 Kayıt açık', '0 / 8', 'BO3', 'Sınır yok']),
+    );
+    expect(embed.description).toContain(`<@${ORGANIZER}>`);
+    const [button] = reply.components[0].toJSON().components;
+    expect(button).toMatchObject({
+      label: 'Katılımcılar',
+      style: ButtonStyle.Secondary,
+      custom_id: `turnuva:sayfa:${tournamentId}-1`,
+    });
+  });
+
+  it('👤 Katılımcılar butonu aynı mesajı listenin 1. sayfasıyla değiştirir', async () => {
+    const press = fakeInteraction({
+      memberValue: player(),
+      customId: `turnuva:sayfa:${tournamentId}-1`,
+    });
+    press.update = vi.fn(async () => {});
+    press.isButton = () => true;
+    await handleButton(press, commands, ctx, quietLogger());
+    const payload = press.update.mock.calls[0][0];
+    expect(payload.embeds[0].data.title).toContain('Katılımcılar');
+    expect(payload.embeds[0].data.description).toContain('Henüz katılımcı yok');
+  });
+
+  it('başka sunucudan bakılamaz', async () => {
+    const interaction = infoInteraction({ guildId: '222222222222222222' });
+    await runCommand(interaction);
+    const reply = lastReply(interaction);
+    expect(reply.embeds[0].data.color).toBe(COLORS.error);
+    expect(reply.embeds[0].data.description).toContain('bulunamadı');
+  });
+
+  it('bilgi: tüm durumlardaki turnuvalar önerilir', () => {
+    t.repos.tournaments.cancel(GUILD_A, tournamentId, 'sebep');
+    const choices = autocomplete(
+      {
+        commandName: 'turnuva',
+        guildId: GUILD_A,
+        options: {
+          getSubcommand: () => 'bilgi',
+          getFocused: () => ({ name: 'turnuva', value: '' }),
+        },
+      },
+      ctx,
+    );
+    expect(choices).toEqual([{ name: '🔴 İptal · Bilgi Kupası', value: tournamentId }]);
+  });
+});
+
 describe('turnuva otomatik tamamlama', () => {
   function acInteraction({ subcommand = 'katil', value = '', guildId = GUILD_A } = {}) {
     return {
