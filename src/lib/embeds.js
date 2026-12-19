@@ -1,5 +1,12 @@
 import { EmbedBuilder, escapeMarkdown } from 'discord.js';
-import { APP_NAME, COLORS, EMOJI, TOURNAMENT_STATUS_BADGES } from './constants.js';
+import { roundName } from '../services/bracket.js';
+import {
+  APP_NAME,
+  COLORS,
+  EMOJI,
+  MATCH_STATUS_LABELS,
+  TOURNAMENT_STATUS_BADGES,
+} from './constants.js';
 
 /** Tasarım kuralları ve Discord sınırları. */
 export const LIMITS = Object.freeze({
@@ -449,6 +456,251 @@ export function tournamentStartedEmbed(
       ...lines,
       '```',
     ].join('\n'),
+    tournamentName: tournament.name,
+  });
+}
+
+/** Bracket sayfasında kod bloklarına ayrılan en fazla karakter (açıklama sınırı 4096'nın altında). */
+const BRACKET_PAGE_BUDGET = 3600;
+
+/** Henüz belli olmayan oyuncunun yeri. */
+const TBD = '(bekleniyor)';
+
+/**
+ * Eşleşme satırı (kod bloğu içinde, sabit genişlik):
+ * `▶ 1  oyuncu1          3-1   oyuncu2          Tamamlandı`. Kişinin kendi maçı `▶` ile başlar.
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} m
+ * @param {number | null} viewerPlayerId
+ * @returns {string}
+ */
+export function bracketLine(m, viewerPlayerId) {
+  const name = (value, id) =>
+    id === null ? TBD : truncate(codeSafe(value ?? '(hesap yok)'), NAME_COLUMN);
+  const own =
+    viewerPlayerId !== null && (m.player1Id === viewerPlayerId || m.player2Id === viewerPlayerId);
+  const mark = own ? '▶' : ' ';
+  const no = String(m.position).padStart(2);
+  if (m.status === 'bay') {
+    const id = m.player1Id ?? m.player2Id;
+    const player = m.player1Id !== null ? m.player1Name : m.player2Name;
+    return `${mark}${no}  ${name(player, id).padEnd(NAME_COLUMN)}  →  BAY (tur atlar)`;
+  }
+  const finished = m.status === 'onaylandi' || m.status === 'duzeltildi';
+  const middle = finished ? `${m.player1Score}-${m.player2Score}`.padEnd(5) : 'vs   ';
+  return [
+    `${mark}${no}`,
+    name(m.player1Name, m.player1Id).padEnd(NAME_COLUMN),
+    middle,
+    name(m.player2Name, m.player2Id).padEnd(NAME_COLUMN),
+    MATCH_STATUS_LABELS[m.status],
+  ].join('  ');
+}
+
+/**
+ * Turları sayfalara böler: her sayfa art arda gelen, açıklamaya sığan turlardan oluşur.
+ * 64 kişilik ağaç (63 maç) en fazla 2 sayfa olur.
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail[]} matches Tur ve sıra düzeninde
+ * @param {number} rounds
+ * @param {number | null} viewerPlayerId
+ * @returns {{ rounds: number[], text: string }[]}
+ */
+export function bracketPages(matches, rounds, viewerPlayerId) {
+  const pages = [];
+  let current = { rounds: [], text: '' };
+  for (let round = 1; round <= rounds; round++) {
+    const lines = matches
+      .filter((m) => m.round === round)
+      .map((m) => bracketLine(m, viewerPlayerId));
+    const block = [`**${roundName(round, rounds)}**`, '```', ...lines, '```'].join('\n');
+    if (current.rounds.length > 0 && current.text.length + block.length + 1 > BRACKET_PAGE_BUDGET) {
+      pages.push(current);
+      current = { rounds: [], text: '' };
+    }
+    current.rounds.push(round);
+    current.text = current.text ? `${current.text}\n${block}` : block;
+  }
+  pages.push(current);
+  return pages;
+}
+
+/**
+ * /eslesmeler sayfası (yalnızca soran görür): tur başlıkları, hizalı kod blokları, durumlar yazıyla.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {object} view
+ * @param {{ rounds: number[], text: string }} view.page
+ * @param {number} view.pageNumber 1'den başlar
+ * @param {number} view.pageCount
+ * @param {number} view.rounds Toplam tur
+ * @param {number} view.current Şu an oynanan tur
+ * @param {string | null} view.ownMatchLine Kişinin sıradaki maçı ("Yarı Final · Maç 1 — rakip: X")
+ */
+export function bracketEmbed(
+  tournament,
+  { page, pageNumber, pageCount, rounds, current, ownMatchLine },
+) {
+  const head = [
+    `${TOURNAMENT_STATUS_BADGES[tournament.status]} · ${rounds} tur · BO${tournament.bestOf}` +
+      (tournament.status === 'devam_ediyor' ? ` · Şu an: **${roundName(current, rounds)}**` : ''),
+  ];
+  if (ownMatchLine) head.push(`${EMOJI.match} Sıradaki maçın: ${ownMatchLine}`);
+  if (pageCount > 1) head.push(`Sayfa **${pageNumber} / ${pageCount}**`);
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.match} Eşleşmeler · ${escapeMarkdown(tournament.name)}`,
+    description: [...head, '', page.text, '`▶` senin maçın · skor maçtaki sırayla'].join('\n'),
+    tournamentName: tournament.name,
+  });
+}
+
+/**
+ * Maçın iki oyuncusu ve skoru tek satırda: "**oyuncu1** 3 – 1 **oyuncu2**".
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} m
+ * @param {{ player1Score: number | null, player2Score: number | null }} [score]
+ */
+export function matchScoreLine(m, score = m) {
+  const p1 = escapeMarkdown(m.player1Name ?? TBD);
+  const p2 = escapeMarkdown(m.player2Name ?? TBD);
+  if (score.player1Score === null || score.player2Score === null) return `**${p1}** vs **${p2}**`;
+  return `**${p1}** ${score.player1Score} – ${score.player2Score} **${p2}**`;
+}
+
+/**
+ * Oyuncu bildirimi (kanala, rakip görsün): rakibe ✅ Onayla / ⚠️ İtiraz et butonları eşlik eder.
+ * @param {object} input
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} input.match
+ * @param {string} input.label "Yarı Final · Maç 1"
+ * @param {{ player1Score: number, player2Score: number, winnerName: string }} input.result
+ * @param {string} input.reporterId
+ * @param {string} input.opponentId
+ */
+export function matchReportedEmbed({ match, label, result, reporterId, opponentId }) {
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.match} Sonuç bildirildi · ${label}`,
+    description: [
+      matchScoreLine(match, result),
+      `Kazanan: **${escapeMarkdown(result.winnerName)}**`,
+      '',
+      `<@${reporterId}> bu sonucu bildirdi. <@${opponentId}>, sonuç doğruysa **${EMOJI.success} Onayla**, yanlışsa **${EMOJI.warning} İtiraz et**.`,
+    ].join('\n'),
+    tournamentName: match.tournamentName,
+  });
+}
+
+/**
+ * Kesinleşen sonuç (kanala): skor, kazanan, kazananın sonraki maçı.
+ * @param {import('../services/matchResultService.js').ResultOutcome & { label: string, nextLabel: string | null, title?: string, notes?: string[] }} outcome
+ *   notes: düzeltmede eski sonuç, sebep, düzelten (hazır Markdown satırları)
+ */
+export function matchConfirmedEmbed({ match, label, nextMatch, nextLabel, title, notes = [] }) {
+  const winnerName = match.winnerId === match.player1Id ? match.player1Name : match.player2Name;
+  const lines = [matchScoreLine(match), `Kazanan: **${escapeMarkdown(winnerName ?? TBD)}**`];
+  if (nextMatch && nextLabel) {
+    const opponent =
+      nextMatch.player1Id === match.winnerId ? nextMatch.player2Name : nextMatch.player1Name;
+    const opponentKnown = nextMatch.player1Id !== null && nextMatch.player2Id !== null;
+    lines.push(
+      '',
+      opponentKnown
+        ? `Sıradaki maç: **${nextLabel}** — rakibi **${escapeMarkdown(opponent ?? TBD)}**`
+        : `Sıradaki maç: **${nextLabel}** — rakibi bekleniyor`,
+    );
+  }
+  if (notes.length > 0) lines.push('', ...notes);
+  return createEmbed({
+    color: COLORS.success,
+    title: `${EMOJI.success} ${title ?? 'Sonuç onaylandı'} · ${label}`,
+    description: lines.join('\n'),
+    tournamentName: match.tournamentName,
+  });
+}
+
+/**
+ * İtiraz (kanala): turnuva yöneticisine haber verilir.
+ * @param {object} input
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} input.match
+ * @param {string} input.label
+ * @param {string} input.actorId İtiraz eden
+ * @param {string} input.managerId Turnuvayı açan kişi
+ * @param {boolean} [input.counter] true: rakip farklı bir sonuç bildirdi (ters bildirim)
+ */
+export function matchDisputedEmbed({ match, label, actorId, managerId, counter = false }) {
+  return createEmbed({
+    color: COLORS.warning,
+    title: `${EMOJI.warning} Sonuca itiraz edildi · ${label}`,
+    description: [
+      `${matchScoreLine(match, { player1Score: null, player2Score: null })} · durum: **İtiraz**`,
+      '',
+      counter
+        ? `<@${actorId}> rakibinin bildirdiğinden farklı bir sonuç bildirdi.`
+        : `<@${actorId}> bildirilen sonuca itiraz etti.`,
+      `<@${managerId}>, doğru sonucu \`/sonuc bildir\` veya \`/sonuc duzelt\` ile kaydedebilirsin (sunucu yöneticileri de çözebilir).`,
+    ].join('\n'),
+    tournamentName: match.tournamentName,
+  });
+}
+
+/**
+ * Düzeltme onay sorusu (yalnızca yönetici görür).
+ * @param {object} input
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} input.match
+ * @param {string} input.label
+ * @param {{ player1Score: number, player2Score: number }} input.result
+ * @param {string} input.reason
+ * @param {number} input.expiresAt ms
+ */
+export function correctionConfirmEmbed({ match, label, result, reason, expiresAt }) {
+  const finalized = match.status === 'onaylandi' || match.status === 'duzeltildi';
+  return createEmbed({
+    color: COLORS.warning,
+    title: `${EMOJI.warning} Sonucu düzeltmek istiyor musun?`,
+    description: [
+      `${EMOJI.match} **${label}** · ${MATCH_STATUS_LABELS[match.status]}`,
+      `Şu an: ${finalized ? matchScoreLine(match) : 'kesin sonuç yok'}`,
+      `Yeni:  ${matchScoreLine(match, result)}`,
+      `**Sebep:** ${escapeMarkdown(reason)}`,
+      '',
+      finalized
+        ? 'Kazanan değişirse sonraki maçta eski kazananın yerini alır. İşlem denetim kaydına yazılır.'
+        : 'Bu sonuç kesinleşir ve kazanan sonraki maça geçer. İşlem denetim kaydına yazılır.',
+      `Kanala düzeltme duyurusu yapılır. Onay <t:${Math.floor(expiresAt / 1000)}:R> geçersiz olur.`,
+    ].join('\n'),
+    tournamentName: match.tournamentName,
+  });
+}
+
+/**
+ * Şampiyon duyurusu (kanala, özel embed): osu! avatarı, bağlantılı ad, final skoru, finalist.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {object} input
+ * @param {import('../db/repositories/playerRepository.js').Player} input.champion
+ * @param {import('../db/repositories/matchRepository.js').MatchDetail} input.final
+ * @param {number} input.participantCount
+ */
+export function championEmbed(tournament, { champion, final, participantCount }) {
+  const runnerUp = final.winnerId === final.player1Id ? final.player2Name : final.player1Name;
+  const name = champion.osuUsername ?? '(hesap yok)';
+  const link =
+    champion.osuUserId !== null
+      ? osuProfileLink({
+          osuUserId: champion.osuUserId,
+          username: name,
+          countryCode: champion.osuCountryCode,
+        })
+      : escapeMarkdown(name);
+  return createEmbed({
+    color: COLORS.osu,
+    title: `${EMOJI.tournament} Şampiyon: ${escapeMarkdown(name)}`,
+    description: [
+      `**${escapeMarkdown(tournament.name)}** tamamlandı! Tebrikler ${link} (<@${champion.discordId}>) 🎉`,
+    ].join('\n'),
+    fields: [
+      { name: `${EMOJI.match} Final`, value: matchScoreLine(final), inline: true },
+      { name: '🥈 Finalist', value: escapeMarkdown(runnerUp ?? TBD), inline: true },
+      { name: `${EMOJI.player} Katılımcı`, value: String(participantCount), inline: true },
+      { name: 'Durum', value: TOURNAMENT_STATUS_BADGES.tamamlandi, inline: true },
+    ],
+    thumbnail: champion.osuAvatarUrl,
     tournamentName: tournament.name,
   });
 }

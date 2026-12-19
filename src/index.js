@@ -13,6 +13,7 @@ import { handleModal } from './interactions/modalHandler.js';
 import { loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
+import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
 import { createTournamentService } from './services/tournamentService.js';
@@ -57,6 +58,7 @@ const commandContext = Object.freeze({
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
   tournaments: createTournamentService({ repos: database.repos, osuApi }),
+  results: createMatchResultService({ repos: database.repos }),
 });
 
 const commands = await loadCommands();
