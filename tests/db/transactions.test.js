@@ -216,6 +216,19 @@ describe('confirmMatchResult', () => {
       championPlayerId: s.p3.id,
       finishedAt: T2,
     });
+    const finished = t.db
+      .prepare(
+        "SELECT target_type, target_id, details FROM audit_log WHERE action = 'turnuva_tamamla'",
+      )
+      .all();
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({ target_type: 'tournament', target_id: s.tournamentId });
+    expect(JSON.parse(finished[0].details)).toEqual({
+      from: 'devam_ediyor',
+      to: 'tamamlandi',
+      championId: s.p3.id,
+      matchId: s.final,
+    });
   });
 
   it('ELO değişimlerini aynı işlemde kaydeder', () => {

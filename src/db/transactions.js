@@ -171,6 +171,7 @@ export function createTransactions(db, repos) {
     const now = input.now ?? new Date().toISOString();
 
     // 1) Durum: yalnızca kayıt aşamasındaki turnuva başlar (çift tıklamada ikincisi burada durur).
+    const previousStatus = repos.tournaments.findById(guildId, tournamentId)?.status ?? null;
     const started = repos.tournaments.transitionStatus(
       guildId,
       tournamentId,
@@ -244,7 +245,13 @@ export function createTransactions(db, repos) {
       action: 'turnuva_baslat',
       targetType: 'tournament',
       targetId: tournamentId,
-      details: { participants: participantIds.size, matches: matches.length, rounds },
+      details: {
+        from: previousStatus,
+        to: 'devam_ediyor',
+        participants: participantIds.size,
+        matches: matches.length,
+        rounds,
+      },
     });
 
     return { ok: true, matchIds };
@@ -356,6 +363,19 @@ export function createTransactions(db, repos) {
         reason: input.reason ?? null,
       },
     });
+
+    // Turnuva bittiyse durum değişikliği turnuvanın kendisine de yazılır (Faz 5: her durum
+    // değişikliği denetlenir).
+    if (tournamentFinished) {
+      repos.audit.log({
+        guildId,
+        actorId,
+        action: 'turnuva_tamamla',
+        targetType: 'tournament',
+        targetId: match.tournamentId,
+        details: { from: 'devam_ediyor', to: 'tamamlandi', championId: winnerId, matchId },
+      });
+    }
 
     return { ok: true, tournamentFinished, nextMatchId: match.nextMatchId };
   }
