@@ -12,7 +12,7 @@ import {
   osuProfileLink,
   profileEmbed,
   successEmbed,
-  tournamentCreatedEmbed,
+  tournamentAnnouncementEmbed,
   tournamentFields,
   truncate,
   verificationEmbed,
@@ -194,10 +194,25 @@ describe('turnuva embed yardımcıları', () => {
     expect(fields.every((f) => f.inline)).toBe(true);
   });
 
-  it('oluşturma embed’i başarı renginde, altbilgide turnuva adı, açıklama kaçışlı', () => {
-    const embed = tournamentCreatedEmbed({ ...base, description: '_eğik_' }).data;
-    expect(embed.color).toBe(COLORS.success);
-    expect(embed.footer.text).toBe('Lumia • Kış Kupası');
+  it('kontenjan dolunca yazıyla belirtilir', () => {
+    expect(tournamentFields(base, 16)[1].value).toBe('16 / 16 · dolu');
+  });
+
+  it('duyuru embed’i mor, organizatörü gösterir, ad ve açıklama kaçışlı', () => {
+    const embed = tournamentAnnouncementEmbed(
+      { ...base, name: '*Kupa*', description: '_eğik_', createdBy: '300000000000000001' },
+      3,
+    ).data;
+    expect(embed.color).toBe(COLORS.info);
+    expect(embed.title).toBe('🏆 \\*Kupa\\*');
+    expect(embed.footer.text).toBe('Lumia • *Kupa*');
     expect(embed.description).toContain('\\_eğik\\_');
+    expect(embed.description).toContain('<@300000000000000001>');
+    expect(embed.fields[1].value).toBe('3 / 16');
+  });
+
+  it('açıklaması olmayan duyuru yalnızca organizatörü gösterir', () => {
+    const embed = tournamentAnnouncementEmbed({ ...base, createdBy: '300000000000000001' }, 0).data;
+    expect(embed.description).toBe('Organizatör: <@300000000000000001>');
   });
 });

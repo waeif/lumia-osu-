@@ -237,5 +237,14 @@ export function createTournamentService({ repos }) {
       }
       return repos.tournaments.findById(guildId, result.tournamentId);
     },
+
+    /**
+     * Duyuru mesajının yerini saklar; katılım değişince bu mesaj güncellenir.
+     * @param {{ guildId: string, tournamentId: number, channelId: string, messageId: string }} input
+     * @returns {boolean} false: turnuva bu sunucuda yok
+     */
+    attachAnnouncement({ guildId, tournamentId, channelId, messageId }) {
+      return repos.tournaments.setAnnouncement(guildId, tournamentId, channelId, messageId);
+    },
   };
 }
