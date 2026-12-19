@@ -13,6 +13,7 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {ReturnType<typeof import('../services/osuApi.js').createOsuApi>} osuApi
  * @property {ReturnType<typeof import('../services/accountService.js').createAccountService>} account
  * @property {ReturnType<typeof import('../services/profileService.js').createProfileService>} profiles
+ * @property {ReturnType<typeof import('../services/settingsService.js').createSettingsService>} settings
  */
 
 /**
