@@ -1,39 +1,44 @@
-# Faz 8 — Yetkilendirme, Hata Yönetimi ve Testler ⬜
+# Faz 8 — Mappool'lar ve osu! Lobisi (IRC) ⬜
 
-**Hedef:** Tüm komutlarda yetki ve girdi kontrollerini tamamlamak, hatalı kullanımları denemek ve uçtan uca test etmek.
+**Hedef:** Eşleşen oyuncular için Lumia'nın osu! içinde **multiplayer lobisi açması**, oyuncuları davet etmesi, ELO'ya yakın mappool'ları oylatması ve roll ile ilk seçimi belirlemesi.
 **Ön koşullar:** Faz 7.
+
+## Tasarım Kararları
+
+- Lumia osu!'ya **ayrı bir bot osu! hesabıyla** bağlanır (`irc.ppy.sh:6667`). Kullanıcı adı ve IRC şifresi yalnızca ortam değişkeninden okunur: `OSU_IRC_USERNAME`, `OSU_IRC_PASSWORD`.
+- **Yeni paket yok:** RomAI'nin kullandığı `bancho.js` GPL-3.0 lisanslıdır ve projeye bağımlılık ekler. osu! IRC protokolü basit olduğu için küçük bir istemci Node'un yerleşik `node:net` modülüyle yazılır.
+- Tüm lobi mantığı **saf durum makinesi** olarak yazılır; IRC bağlantısı bir arayüzün (`LobbyTransport`) arkasındadır. Testlerde sahte bir lobi kullanılır, gerçek osu! gerekmez.
+- Normal osu! hesapları aynı anda sınırlı sayıda lobi açabilir ve mesaj hızı sınırlıdır; bot buna göre kuyruklar (eşzamanlı lobi sınırı ayarlanabilir).
 
 ## Görevler (TODO)
 
-### Yetkilendirme
-- [ ] `lib/permissions.js`: `organizatorMu()`, `sunucuYoneticisiMi()`, `macOyuncusuMu()` — tek merkez
-- [ ] Faz 1'deki yetki matrisini koddaki her komutla karşılaştır (eksik kontrol kalmasın)
-- [ ] Yönetim komutlarında Discord tarafında da `setDefaultMemberPermissions` ile gizleme (ek katman)
-- [ ] Komut başına kullanıcı bekleme süresi (cooldown) — spam önleme
+### osu! IRC istemcisi
+- [ ] `services/osuIrc.js`: bağlan (`PASS`/`NICK`/`USER`), `PING`/`PONG`, kopunca artan beklemeyle yeniden bağlan, mesaj hız sınırı (gönderim kuyruğu)
+- [ ] `services/banchoParser.js` (saf): BanchoBot mesajlarını olaylara çevirir — lobi açıldı (`Created the tournament match …/mp/ID`), oyuncu katıldı/ayrıldı (slot), herkes hazır, `X rolls N point(s)`, map bitti, `X finished playing (Score: N, PASSED/FAILED)` + testler (gerçek mesaj örnekleriyle)
+- [ ] Bağlantı yoksa veya şifre yanlışsa: bot Discord tarafında çalışmaya devam eder, eşleşmeler "lobi açılamadı, `/mac sonuc` ile bildirin" yedeğine düşer
 
-### Hata Yönetimi ve Günlük
-- [ ] Hata sınıfları: `KullaniciHatasi` (kullanıcıya gösterilir) / beklenmeyen hata (yalnızca log)
-- [ ] `process.on('unhandledRejection')` ve `uncaughtException` yakalama
-- [ ] `audit_log` kapsamı: turnuva oluşturma/başlatma/iptal, sonuç onay/düzeltme, ayar değişikliği
-- [ ] İsteğe bağlı log kanalı: önemli işlemler Discord'daki yönetici kanalına da düşer
+### Mappool yönetimi
+- [ ] Migration `003`: `map_pools` (guild_id, ad, ELO) ve `map_pool_maps` (slot: NM1…, HD1…, HR1…, DT1…, FM1…, TB; beatmap ID)
+- [ ] `/havuz ekle` ("Sunucuyu Yönet"): modal — ad, ELO, NM/HD/HR/DT/FM map ID'leri, TB; ID'ler osu! API'den doğrulanır (var mı, osu!standard mı)
+- [ ] `/havuz liste [sayfa]`, `/havuz goster <havuz>` (slotlar, map adları, yıldız), `/havuz sil <havuz>` (onaylı)
+- [ ] `nearestPools(elo, n)` (saf): maç ELO'suna en yakın havuzlar + test
 
-### Testler
-- [ ] Birim testleri: bracket, elo, permissions, girdi doğrulama (hedef: servislerde %80+ kapsama)
-- [ ] Entegrasyon testi: geçici veritabanı ile tam turnuva (8 oyuncu) baştan sona
-- [ ] Elle test listesi `docs/test-senaryolari.md` — proje önerisi §10'daki 10 başarı ölçütü tek tek
-- [ ] Hatalı kullanım testleri: eksik parametre, çok uzun metin, olmayan turnuva, iki kez katılma, bot yetkisi eksik kanal
-- [ ] Yeniden başlatma testi: turnuva ortasında botu kapat-aç, devam edebiliyor mu?
-- [ ] `npm audit` ile bağımlılık güvenlik taraması
+### Lobi akışı
+- [ ] Eşleşmede lobi aç: `!mp make Lumia: A vs B`, `!mp set` (1v1 HeadToHead, 2v2 TeamVs; ScoreV2), `!mp invite`, 2v2'de takım renkleri; Discord'a lobi bağlantısı
+- [ ] Katılma süresi (3 dk): gelmeyen taraf hükmen kaybeder; iki taraf da gelmezse maç iptal (ELO değişmez); `!mp close`
+- [ ] Havuz oylaması: en yakın 3–6 havuz lobiye yazılır; iki kaptan numara yazar — **aynıysa o havuz, farklıysa ikisinden biri rastgele**; süre dolarsa seçen tek kaptanın havuzu, kimse seçmezse rastgele
+- [ ] Roll: kaptanlar lobide `!roll` yazar (BanchoBot sonucu okunur); eşitlikte tekrar; süre dolarsa bot adına rastgele; yüksek atan ilk seçimi yapar
+- [ ] Discord'da canlı maç mesajı: havuz, roll sonuçları, lobi bağlantısı
 
 ## 4 İlke Kontrolü
 
-- **Güvenlik:** Her yönetim işlemi iki katmanda (Discord izni + sunucu tarafı rol kontrolü) korunuyor; hata mesajlarında iç bilgi (dosya yolu, SQL, token) yok.
-- **Performans:** Cooldown ve tek transaction'lar sayesinde art arda isteklerde tutarlılık; testler 30 sn içinde bitiyor.
-- **UX:** Her hata mesajı ne olduğunu ve ne yapılacağını söylüyor (ör. "Önce `/hesap bagla` ile osu! hesabını bağlamalısın").
-- **Arayüz Tasarımı:** Tüm hata mesajları aynı kırmızı embed şablonunda, tutarlı dil.
+- **Güvenlik:** IRC şifresi yalnızca ortam değişkeninde; loglara yazılmaz. Lobide yalnızca maçtaki oyuncuların (osu! adı bağlı hesapla eşleşen) komutları dikkate alınır; başkasının yazdığı numara/komut yok sayılır. `/havuz` komutları yalnızca "Sunucuyu Yönet".
+- **Performans:** IRC mesajları hız sınırıyla gönderilir (osu! sınırını aşıp atılmamak için); tek bağlantı tüm lobileri taşır; havuz arama tek sorgu.
+- **UX:** Lobi mesajları kısa ve sıralı ("Havuz seçin: 1, 2, 3 …"); Discord'daki maç mesajı her adımda güncellenir; bağlantı kopukluğunda oyuncuya ne yapacağı söylenir.
+- **Arayüz Tasarımı:** Maç embed'inde iki taraf iki sütunda, havuz adı ve ELO'su, roll sonuçları 🎲; lobi bağlantısı Link butonu.
 
 ## Kabul Kriterleri
 
-- [ ] Yetkisiz kullanıcılar yönetim işlemlerini yapamıyor *(başarı ölçütü)*
-- [ ] Hatalı girişlerde bot çökmeden anlaşılır uyarı veriyor *(başarı ölçütü)*
-- [ ] `npm test` ve `npm run lint` temiz, `npm audit`'te yüksek seviye açık yok
+- [ ] İki oyuncu eşleşince Lumia osu!'da lobi açıp ikisini davet ediyor (gerçek bot hesabıyla elle test)
+- [ ] Havuz oylaması kuralı (aynı → o, farklı → rastgele) ve roll testlerle doğrulanıyor
+- [ ] IRC bağlantısı yokken bot çökmeden yedek sonuç yoluna düşüyor
