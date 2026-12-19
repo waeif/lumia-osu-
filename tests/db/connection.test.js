@@ -36,6 +36,14 @@ describe('openDatabase', () => {
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
   });
 
+  it('Türkçe arama fonksiyonunu (lumia_fold) kaydeder', () => {
+    const db = openDatabase(MEMORY_PATH);
+    openDbs.push(db);
+
+    expect(db.prepare("SELECT lumia_fold('KIŞ İzmir') AS v").get().v).toBe('kis izmir');
+    expect(db.prepare('SELECT lumia_fold(NULL) AS v').get().v).toBe('');
+  });
+
   it('yabancı anahtar kuralını gerçekten uygular', () => {
     const db = openDatabase(MEMORY_PATH);
     openDbs.push(db);

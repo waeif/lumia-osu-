@@ -73,6 +73,26 @@ describe('tournamentRepository.listForAutocomplete', () => {
     expect(tournaments.listForAutocomplete(GUILD_A, 'kayit_acik', '_')).toHaveLength(0);
   });
 
+  it.each(['kış', 'KIŞ', 'kis', 'Kis', 'KUPASI'])(
+    'Türkçe harf ve büyük/küçük harf duyarsız: "%s" → Kış Kupası',
+    (query) => {
+      const id = create({ name: 'Kış Kupası' });
+      create({ name: 'Yaz Turnuvası' });
+      expect(tournaments.listForAutocomplete(GUILD_A, 'kayit_acik', query)).toEqual([
+        { id, name: 'Kış Kupası', status: 'kayit_acik' },
+      ]);
+    },
+  );
+
+  it('"izmir" ve "IZMIR" → İzmir Ligi', () => {
+    const id = create({ name: 'İzmir Ligi' });
+    for (const query of ['izmir', 'IZMIR', 'İzmir']) {
+      expect(
+        tournaments.listForAutocomplete(GUILD_A, 'kayit_acik', query).map((t) => t.id),
+      ).toEqual([id]);
+    }
+  });
+
   it('en fazla 25 sonuç döndürür', () => {
     for (let i = 0; i < 30; i++) create({ name: `Turnuva ${i}` });
     expect(tournaments.listForAutocomplete(GUILD_A, 'kayit_acik')).toHaveLength(25);
