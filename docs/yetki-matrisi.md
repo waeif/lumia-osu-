@@ -62,7 +62,8 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 
 | Eylem | Kim |
 |---|---|
-| `turnuva_olustur`, `turnuva_kayit_kapat`, `turnuva_baslat`, `turnuva_iptal` | Organizatör |
+| `turnuva_olustur`, `turnuva_kayit_kapat`, `turnuva_baslat`, `turnuva_iptal` (ayrıntıda `from`/`to`) | Organizatör |
+| `turnuva_tamamla` (final onaylanınca, `from`/`to` + şampiyon) | Sonucu onaylayan |
 | `sonuc_bildir` (organizatör), `sonuc_onayla`, `sonuc_duzelt` | Organizatör |
 | `ayar_degistir` | Sunucu yöneticisi |
 | `hesap_bagla`, `hesap_kaldir` | Oyuncu |
