@@ -8,12 +8,14 @@ import { ConfigError, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
 import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
+import { handleModal } from './interactions/modalHandler.js';
 import { loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
 import { createSettingsService } from './services/settingsService.js';
+import { createTournamentService } from './services/tournamentService.js';
 
 let config;
 try {
@@ -55,6 +57,7 @@ const commandContext = Object.freeze({
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
   settings: createSettingsService({ repos: database.repos }),
+  tournaments: createTournamentService({ repos: database.repos }),
 });
 
 const commands = await loadCommands();
@@ -78,8 +81,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await handleCommand(interaction, commands, commandContext);
   } else if (interaction.isButton()) {
     await handleButton(interaction, commands, commandContext);
+  } else if (interaction.isModalSubmit()) {
+    await handleModal(interaction, commands, commandContext);
   }
-  // Menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
+  // Menü ve otomatik tamamlama sonraki görevlerde eklenecek.
 });
 
 client.on(Events.Error, (error) => logger.error({ err: error }, 'Discord istemci hatası'));

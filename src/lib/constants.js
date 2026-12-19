@@ -29,3 +29,15 @@ export const APP_NAME = 'Lumia';
 
 /** Onay butonlarının geçerlilik süresi (geri alınamaz işlemler). */
 export const CONFIRM_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * Turnuva durum rozetleri: emoji + yazı (anlam yalnızca renkle/emojiyle verilmez).
+ * @type {Readonly<Record<import('../db/repositories/tournamentRepository.js').TournamentStatus, string>>}
+ */
+export const TOURNAMENT_STATUS_BADGES = Object.freeze({
+  kayit_acik: '🟢 Kayıt açık',
+  kayit_kapali: '🟡 Kayıt kapalı',
+  devam_ediyor: '🔵 Devam ediyor',
+  tamamlandi: '⚪ Tamamlandı',
+  iptal: '🔴 İptal',
+});
