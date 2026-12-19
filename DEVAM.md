@@ -8,12 +8,16 @@
   `tournamentService` (form doğrulama, `canTransition`), oluşturma + `turnuva_olustur` audit tek transaction
 - Görev 3: duyuru = formun herkese açık yanıtı (mor embed, rozet, ⚔️ Katıl / 🚪 Ayrıl); mesaj yeri saklanıyor;
   `buildAnnouncement(t, sayı)` dolu kontenjanda/kayıt kapalıyken butonları devre dışı yapar
-- Katıl/Ayrıl butonları GEÇİCİ olarak "henüz hazır değil" bilgisi veriyor (görev 4–5'te gerçek işleyici)
-- 356 test geçiyor; öğrencinin gerçek Discord sunucusunda denemesi bekleniyor
+- Görev 4: `/turnuva katil` (otomatik tamamlamalı) + ⚔️ Katıl butonu → `tournamentService.join`
+  (bağlı hesap, durum, kontenjan, rank aralığı; kesin kontrol transaction'da); duyuru sayısı canlı güncelleniyor
+- Otomatik tamamlama altyapısı: `interactions/autocompleteHandler.js` (görev 11 diğer alt komutlara yayacak)
+- 🚪 Ayrıl butonu GEÇİCİ olarak "henüz hazır değil" diyor (görev 5)
+- 386 test geçiyor; öğrencinin gerçek Discord sunucusunda denemesi bekleniyor
 
 ## Kararlar (öğrenci onayladı)
 - Modal 5 alan · İptal sebebi zorunlu, ≤200 karakter
 - Hesap kaldırılınca başlamamış turnuva kayıtları silinir + audit (katıl/ayrıl görevleriyle birlikte yapılacak)
 
 ## Sıradaki adım
-- Görev 4: `/turnuva katil` + buton (bağlı hesap, kontenjan, transaction); sonra duyuruyu `buildAnnouncement` ile güncelle
+- Görev 5: `/turnuva ayril` + 🚪 Ayrıl butonu (yalnızca `kayit_acik`), `refreshAnnouncement` ile duyuru güncellemesi;
+  hesap kaldırılınca başlamamış kayıtların silinmesi de burada

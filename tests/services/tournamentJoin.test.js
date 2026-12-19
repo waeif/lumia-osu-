@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserError } from '../../src/lib/errors.js';
+import { OsuApiError } from '../../src/services/osuApi.js';
+import { createTournamentService, isRankAllowed } from '../../src/services/tournamentService.js';
+import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
+
+const NOW = Date.parse('2026-12-19T12:00:00.000Z');
+const ORGANIZER = '300000000000000001';
+const ME = '300000000000000010';
+
+const profile = (osuUserId, rank) => ({
+  osuUserId,
+  username: `oyuncu${osuUserId}`,
+  countryCode: 'TR',
+  rank,
+  pp: 5000,
+  avatarUrl: null,
+});
+
+let t, osuApi, service, logger;
+beforeEach(() => {
+  t = createTestDb();
+  osuApi = { getUser: vi.fn(async (id) => profile(Number(id), 5000)) };
+  logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
+  service = createTournamentService({ repos: t.repos, osuApi, now: () => NOW, logger });
+});
+afterEach(() => t.close());
+
+/** Bağlı oyuncu; `syncedAgoMs` kadar önce osu! bilgisi alınmış. */
+function linkedPlayer(discordId, { osuUserId = 1000, rank = 5000, syncedAgoMs = 0 } = {}) {
+  const player = t.repos.players.getOrCreate(discordId);
+  t.repos.players.linkOsuAccount(
+    player.id,
+    profile(osuUserId, rank),
+    new Date(NOW - syncedAgoMs).toISOString(),
+  );
+  return t.repos.players.findById(player.id);
+}
+
+function tournament({
+  guildId = GUILD_A,
+  maxParticipants = 4,
+  rankMin = null,
+  rankMax = null,
+} = {}) {
+  const id = t.repos.tournaments.create(guildId, {
+    name: `Kupa ${Math.random()}`,
+    maxParticipants,
+    rankMin,
+    rankMax,
+    createdBy: ORGANIZER,
+  });
+  return id;
+}
+
+/** Hata mesajını doğrular: UserError ve beklenen metin. */
+async function expectJoinError(promise, text) {
+  const error = await promise.catch((e) => e);
+  expect(error).toBeInstanceOf(UserError);
+  expect(error.what).toMatch(text);
+  expect(error.next).toBeTruthy();
+}
+
+const join = (tournamentId, discordId = ME, extra = {}) =>
+  service.join({ guildId: GUILD_A, discordId, tournamentId, ...extra });
+
+describe('isRankAllowed', () => {
+  const range = { rankMin: 1000, rankMax: 5000 };
+  it('aralık yoksa herkes uygun (rank olmasa bile)', () => {
+    expect(isRankAllowed(null, { rankMin: null, rankMax: null })).toBe(true);
+  });
+  it('sınırlar dahil', () => {
+    expect(isRankAllowed(1000, range)).toBe(true);
+    expect(isRankAllowed(5000, range)).toBe(true);
+    expect(isRankAllowed(999, range)).toBe(false);
+    expect(isRankAllowed(5001, range)).toBe(false);
+    expect(isRankAllowed(null, range)).toBe(false);
+  });
+});
+
+describe('join — ret durumları', () => {
+  it('osu! hesabı bağlı değilse ilk adımı söyler', async () => {
+    const id = tournament();
+    await expectJoinError(join(id), /osu! hesabını bağlamalısın/);
+    t.repos.players.getOrCreate(ME); // oyuncu kaydı var ama bağlı değil
+    const error = await join(id).catch((e) => e);
+    expect(error.next).toContain('/hesap bagla');
+  });
+
+  it('turnuva yoksa veya başka sunucunun turnuvasıysa bulunamadı', async () => {
+    linkedPlayer(ME);
+    await expectJoinError(join(999), /bulunamadı/);
+    const otherGuild = tournament({ guildId: GUILD_B });
+    await expectJoinError(join(otherGuild), /bulunamadı/);
+    expect(t.repos.participants.count(GUILD_B, otherGuild)).toBe(0);
+  });
+
+  it('kayıt kapalıysa reddeder', async () => {
+    linkedPlayer(ME);
+    const id = tournament();
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'kayit_acik', 'kayit_kapali');
+    await expectJoinError(join(id), /kaydı açık değil/);
+  });
+
+  it('kontenjan doluysa osu!’ya hiç sormadan reddeder', async () => {
+    const id = tournament({ maxParticipants: 2 });
+    for (const [i, discordId] of ['300000000000000021', '300000000000000022'].entries()) {
+      await join(id, linkedPlayer(discordId, { osuUserId: 2000 + i }).discordId);
+    }
+    linkedPlayer(ME, { syncedAgoMs: 60 * 60_000 }); // önbellek eski
+    osuApi.getUser.mockClear();
+    await expectJoinError(join(id), /kontenjanı dolu/);
+    expect(osuApi.getUser).not.toHaveBeenCalled();
+  });
+
+  it('aynı kişi iki kez kayıt olamaz', async () => {
+    linkedPlayer(ME);
+    const id = tournament();
+    await join(id);
+    await expectJoinError(join(id), /zaten kayıtlısın/);
+    expect(t.repos.participants.count(GUILD_A, id)).toBe(1);
+  });
+
+  it('aynı anda iki basış: yalnızca biri kaydedilir', async () => {
+    linkedPlayer(ME, { syncedAgoMs: 60 * 60_000 }); // ikisi de osu! isteği bekleyecek
+    const id = tournament();
+    const results = await Promise.allSettled([join(id), join(id)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected').reason.what).toMatch(/zaten kayıtlısın/);
+    expect(t.repos.participants.count(GUILD_A, id)).toBe(1);
+  });
+
+  it('osu! beklenirken son yer dolarsa transaction kontenjanı korur', async () => {
+    const id = tournament({ maxParticipants: 2 });
+    await join(id, linkedPlayer('300000000000000021', { osuUserId: 2001 }).discordId);
+    const rival = linkedPlayer('300000000000000022', { osuUserId: 2002 });
+    linkedPlayer(ME, { syncedAgoMs: 60 * 60_000 });
+    osuApi.getUser.mockImplementationOnce(async (osuId) => {
+      // Biz osu! yanıtını beklerken başka biri son yeri alır.
+      t.repos.participants.add(GUILD_A, id, rival.id, 100);
+      return profile(Number(osuId), 5000);
+    });
+    await expectJoinError(join(id), /kontenjanı dolu/);
+    expect(t.repos.participants.count(GUILD_A, id)).toBe(2);
+  });
+});
+
+describe('join — rank', () => {
+  it('önbellek tazeyse osu!’ya sormaz, kayıtlı rank’ı yazar', async () => {
+    const me = linkedPlayer(ME, { rank: 1234, syncedAgoMs: 60_000 });
+    const beforeFetch = vi.fn();
+    const id = tournament();
+    const result = await join(id, ME, { beforeFetch });
+
+    expect(osuApi.getUser).not.toHaveBeenCalled();
+    expect(beforeFetch).not.toHaveBeenCalled();
+    expect(result.participantCount).toBe(1);
+    expect(result.tournament.id).toBe(id);
+    const [row] = t.repos.participants.listForSeeding(GUILD_A, id);
+    expect(row).toMatchObject({ playerId: me.id, osuRankAtJoin: 1234 });
+  });
+
+  it('önbellek eskiyse güncel rank’ı alır ve profili günceller', async () => {
+    const me = linkedPlayer(ME, { rank: 9999, syncedAgoMs: 10 * 60_000 });
+    osuApi.getUser.mockResolvedValueOnce(profile(1000, 777));
+    const beforeFetch = vi.fn();
+    const id = tournament();
+    await join(id, ME, { beforeFetch });
+
+    expect(beforeFetch).toHaveBeenCalledOnce();
+    expect(osuApi.getUser).toHaveBeenCalledWith('1000');
+    expect(t.repos.players.findById(me.id).osuRank).toBe(777);
+    expect(t.repos.participants.listForSeeding(GUILD_A, id)[0].osuRankAtJoin).toBe(777);
+  });
+
+  it('rank aralıktaysa katılır, dışındaysa rank’ı ve aralığı söyleyerek reddeder', async () => {
+    const id = tournament({ rankMin: 1000, rankMax: 50000 });
+    linkedPlayer(ME, { rank: 1000 });
+    await expect(join(id)).resolves.toMatchObject({ participantCount: 1 });
+
+    linkedPlayer('300000000000000030', { osuUserId: 3000, rank: 60000 });
+    await expectJoinError(
+      join(id, '300000000000000030'),
+      /#60\.000.*aralığında değil.*#1\.000 – #50\.000/,
+    );
+  });
+
+  it('rank aralıklı turnuvada rank’ı olmayan oyuncu reddedilir', async () => {
+    const id = tournament({ rankMin: 1, rankMax: 100 });
+    linkedPlayer(ME, { rank: null });
+    await expectJoinError(join(id), /global rank'ı yok/);
+  });
+
+  it('rank aralıklı turnuvada osu! yanıt vermezse katılım reddedilir', async () => {
+    const id = tournament({ rankMin: 1, rankMax: 100000 });
+    linkedPlayer(ME, { rank: 50, syncedAgoMs: 60 * 60_000 });
+    osuApi.getUser.mockRejectedValueOnce(new OsuApiError('unavailable', 'kapalı'));
+    await expectJoinError(join(id), /osu! şu an yanıt vermiyor/);
+    expect(t.repos.participants.count(GUILD_A, id)).toBe(0);
+  });
+
+  it('aralıksız turnuvada osu! yanıt vermezse son kayıtlı rank ile katılır', async () => {
+    const id = tournament();
+    linkedPlayer(ME, { rank: 4321, syncedAgoMs: 60 * 60_000 });
+    osuApi.getUser.mockRejectedValueOnce(new OsuApiError('unavailable', 'kapalı'));
+    await join(id);
+    expect(t.repos.participants.listForSeeding(GUILD_A, id)[0].osuRankAtJoin).toBe(4321);
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it('osu! dışı bir hata yutulmaz', async () => {
+    const id = tournament();
+    linkedPlayer(ME, { syncedAgoMs: 60 * 60_000 });
+    osuApi.getUser.mockRejectedValueOnce(new Error('programlama hatası'));
+    await expect(join(id)).rejects.toThrow('programlama hatası');
+  });
+});

@@ -7,9 +7,13 @@ import {
   CREATE_FIELDS,
   CREATE_MODAL_ID,
   data,
+  autocomplete,
   execute,
   modals,
+  parseTournamentId,
 } from '../../src/commands/turnuva.js';
+import { handleAutocomplete } from '../../src/interactions/autocompleteHandler.js';
+import { handleButton } from '../../src/interactions/buttonHandler.js';
 import { handleCommand } from '../../src/interactions/commandHandler.js';
 import { handleModal } from '../../src/interactions/modalHandler.js';
 import { COLORS } from '../../src/lib/constants.js';
@@ -22,12 +26,13 @@ const ORG_ROLE = '500000000000000001';
 const CHANNEL = '600000000000000001';
 const MESSAGE = '700000000000000001';
 
-let t, ctx, commands;
+let t, ctx, commands, osuApi;
 beforeEach(() => {
   t = createTestDb();
   t.repos.guildSettings.setOrganizerRole(GUILD_A, ORG_ROLE, ADMIN_ID);
-  ctx = { repos: t.repos, tournaments: createTournamentService({ repos: t.repos }) };
-  commands = new Map([['turnuva', { data, execute, modals, buttons }]]);
+  osuApi = { getUser: vi.fn() };
+  ctx = { repos: t.repos, tournaments: createTournamentService({ repos: t.repos, osuApi }) };
+  commands = new Map([['turnuva', { data, execute, modals, buttons, autocomplete }]]);
 });
 afterEach(() => t.close());
 
@@ -256,12 +261,171 @@ describe('buildAnnouncement (butonların durumu)', () => {
   );
 });
 
-describe('duyuru butonları (geçici)', () => {
-  it.each(['katil', 'ayril'])('%s: basan kişi gizli bir bilgi mesajı alır', async (action) => {
-    const interaction = fakeInteraction({ customId: `turnuva:${action}:1` });
-    await buttons[action](interaction, ctx, '1');
+describe('/turnuva katil ve ⚔️ Katıl butonu', () => {
+  const PLAYER = '300000000000000050';
+  let tournamentId, announcement, channel;
+
+  beforeEach(async () => {
+    await submit(); // duyurusu CHANNEL/MESSAGE olan turnuva
+    tournamentId = t.db.prepare('SELECT id FROM tournaments').get().id;
+    const player = t.repos.players.getOrCreate(PLAYER);
+    t.repos.players.linkOsuAccount(player.id, {
+      osuUserId: 4242,
+      username: 'oyuncu',
+      countryCode: 'TR',
+      rank: 2000, // turnuvanın aralığı 1000-50000
+      pp: 4000,
+      avatarUrl: null,
+    });
+    announcement = { id: MESSAGE, edit: vi.fn(async () => {}) };
+    channel = { messages: { edit: vi.fn(async () => {}) } };
+  });
+
+  function joinInteraction({ customId, viaButton = false, userId = PLAYER } = {}) {
+    const interaction = fakeInteraction({ memberValue: player(), customId });
+    interaction.user = { id: userId };
+    interaction.options = {
+      getSubcommand: () => 'katil',
+      getInteger: () => tournamentId,
+    };
+    interaction.deferReply = vi.fn(async () => {
+      interaction.deferred = true;
+    });
+    interaction.client = { channels: { fetch: vi.fn(async () => channel) } };
+    if (viaButton) interaction.message = announcement;
+    return interaction;
+  }
+  const lastEdit = (interaction) => interaction.editReply.mock.calls.at(-1)[0];
+
+  it('komut: düşünüyor göstergesi gizli, başarı mesajı, duyuru kanaldan bulunup güncellenir', async () => {
+    const interaction = joinInteraction();
+    await runCommand(interaction);
+
+    expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
+    const reply = lastEdit(interaction);
+    expect(reply.embeds[0].data.color).toBe(COLORS.success);
+    expect(reply.embeds[0].data.description).toContain('1 / 16');
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(1);
+
+    expect(interaction.client.channels.fetch).toHaveBeenCalledWith(CHANNEL);
+    const [messageId, payload] = channel.messages.edit.mock.calls[0];
+    expect(messageId).toBe(MESSAGE);
+    expect(payload.embeds[0].data.fields[1].value).toBe('1 / 16');
+    expect(payload.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it('buton: katılan kişi basan kişidir; üzerindeki duyuru doğrudan güncellenir', async () => {
+    const interaction = joinInteraction({
+      customId: `turnuva:katil:${tournamentId}`,
+      viaButton: true,
+    });
+    await handleButton(interaction, commands, ctx, quietLogger());
+
+    expect(lastEdit(interaction).embeds[0].data.color).toBe(COLORS.success);
+    expect(announcement.edit).toHaveBeenCalledOnce();
+    expect(interaction.client.channels.fetch).not.toHaveBeenCalled();
+    const player = t.repos.players.findByDiscordId(PLAYER);
+    expect(t.repos.participants.isParticipant(GUILD_A, tournamentId, player.id)).toBe(true);
+  });
+
+  it('kontenjan dolunca güncellenen duyuruda Katıl devre dışı', async () => {
+    t.db.prepare('UPDATE tournaments SET max_participants = 2').run();
+    const other = t.repos.players.getOrCreate('300000000000000051');
+    t.repos.participants.add(GUILD_A, tournamentId, other.id, 10);
+    const interaction = joinInteraction({
+      customId: `turnuva:katil:${tournamentId}`,
+      viaButton: true,
+    });
+    await handleButton(interaction, commands, ctx, quietLogger());
+
+    const payload = announcement.edit.mock.calls[0][0];
+    expect(payload.components[0].toJSON().components[0]).toMatchObject({
+      disabled: true,
+      label: 'Kontenjan dolu',
+    });
+  });
+
+  it('hesabı bağlı olmayana ne yapacağını söyler, kayıt ve duyuru değişmez', async () => {
+    const interaction = joinInteraction({ userId: '300000000000000099' });
+    await runCommand(interaction);
+
+    const description = lastEdit(interaction).embeds[0].data.description;
+    expect(description).toContain('/hesap bagla');
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(0);
+    expect(channel.messages.edit).not.toHaveBeenCalled();
+  });
+
+  it('ikinci basışta "zaten kayıtlısın" der, tek kayıt kalır', async () => {
+    await runCommand(joinInteraction());
+    const second = joinInteraction();
+    await runCommand(second);
+    expect(lastEdit(second).embeds[0].data.description).toContain('zaten kayıtlısın');
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(1);
+  });
+
+  it('duyuru güncellenemezse katılım yine geçerli', async () => {
+    channel.messages.edit.mockRejectedValueOnce(new Error('Unknown Message'));
+    const interaction = joinInteraction();
+    await runCommand(interaction);
+    expect(lastEdit(interaction).embeds[0].data.color).toBe(COLORS.success);
+    expect(t.repos.participants.count(GUILD_A, tournamentId)).toBe(1);
+  });
+
+  it('bozuk buton kimliği reddedilir', () => {
+    for (const bad of [null, '', '0', '-1', 'abc', '1e3', '9'.repeat(16)]) {
+      expect(() => parseTournamentId(bad)).toThrow(/geçersiz/);
+    }
+    expect(parseTournamentId('42')).toBe(42);
+  });
+
+  it('🚪 Ayrıl şimdilik gizli bir "henüz hazır değil" mesajı verir', async () => {
+    const interaction = joinInteraction({ customId: `turnuva:ayril:${tournamentId}` });
+    await handleButton(interaction, commands, ctx, quietLogger());
     const reply = lastReply(interaction);
     expect(reply.flags).toBe(MessageFlags.Ephemeral);
-    expect(reply.embeds[0].data.color).toBe(COLORS.info);
+    expect(reply.embeds[0].data.description).toContain('henüz hazır değil');
+  });
+});
+
+describe('turnuva otomatik tamamlama', () => {
+  function acInteraction({ subcommand = 'katil', value = '', guildId = GUILD_A } = {}) {
+    return {
+      commandName: 'turnuva',
+      guildId,
+      options: {
+        getSubcommand: () => subcommand,
+        getFocused: () => ({ name: 'turnuva', value }),
+      },
+      respond: vi.fn(async () => {}),
+    };
+  }
+  const create = (guildId, name) =>
+    t.repos.tournaments.create(guildId, { name, maxParticipants: 8, createdBy: ORGANIZER });
+
+  it('katil: yalnızca bu sunucunun kaydı açık turnuvaları, rozetli ad → kimlik', async () => {
+    const open = create(GUILD_A, 'Açık Kupa');
+    const closed = create(GUILD_A, 'Kapalı Kupa');
+    t.repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+    create('222222222222222222', 'Başka Sunucu Kupası');
+
+    const interaction = acInteraction();
+    await handleAutocomplete(interaction, commands, ctx, quietLogger());
+    expect(interaction.respond).toHaveBeenCalledWith([
+      { name: '🟢 Kayıt açık · Açık Kupa', value: open },
+    ]);
+  });
+
+  it('yazılan metne göre süzer', async () => {
+    create(GUILD_A, 'Kış Kupası');
+    create(GUILD_A, 'Yaz Kupası');
+    const choices = autocomplete(acInteraction({ value: 'yaz' }), ctx);
+    expect(choices.map((c) => c.name)).toEqual(['🟢 Kayıt açık · Yaz Kupası']);
+  });
+
+  it('bilinmeyen alt komut veya sunucu yoksa boş liste', () => {
+    create(GUILD_A, 'Kupa');
+    expect(autocomplete(acInteraction({ subcommand: 'olustur' }), ctx)).toEqual([]);
+    expect(autocomplete(acInteraction({ guildId: null }), ctx)).toEqual([]);
   });
 });

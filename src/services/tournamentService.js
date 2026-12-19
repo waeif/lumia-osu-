@@ -3,6 +3,9 @@
  * Yetki kontrolü (organizatör) komut katmanında `lib/permissions.js` ile yapılır.
  */
 import { UserError } from '../lib/errors.js';
+import { logger as defaultLogger } from '../lib/logger.js';
+import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
+import { toUserError } from './osuErrors.js';
 
 /** Girdi sınırları (veritabanı CHECK kısıtlarıyla aynı). */
 export const TOURNAMENT_LIMITS = Object.freeze({
@@ -216,9 +219,74 @@ export function validateTournamentForm(form) {
 }
 
 /**
- * @param {{ repos: import('../db/index.js').Repositories }} deps
+ * Oyuncunun rank'ı turnuvanın rank aralığında mı? Aralık yoksa herkes uygundur.
+ * @param {number | null} rank Güncel global rank (null: rank yok / etkin değil)
+ * @param {{ rankMin: number | null, rankMax: number | null }} tournament
+ * @returns {boolean}
  */
-export function createTournamentService({ repos }) {
+export function isRankAllowed(rank, { rankMin, rankMax }) {
+  if (rankMin === null || rankMax === null) return true;
+  return Number.isInteger(rank) && rank >= rankMin && rank <= rankMax;
+}
+
+/** Komut/buton katmanının kullanıcıya göstereceği katılım sonuçları. */
+const JOIN_ERRORS = Object.freeze({
+  turnuva_yok: () =>
+    new UserError('Bu turnuva bulunamadı.', 'Turnuvayı `/turnuva katil` listesinden seç.'),
+  zaten_kayitli: () =>
+    new UserError(
+      'Bu turnuvaya zaten kayıtlısın.',
+      'Ayrılmak istersen duyurudaki 🚪 Ayrıl butonunu kullan.',
+    ),
+  kayit_kapali: () =>
+    new UserError(
+      'Bu turnuvanın kaydı açık değil.',
+      'Kaydı açık turnuvaları `/turnuva katil` listesinde görebilirsin.',
+    ),
+  kontenjan_dolu: () =>
+    new UserError(
+      'Bu turnuvanın kontenjanı dolu.',
+      'Biri ayrılırsa yer açılır; daha sonra tekrar dene.',
+    ),
+});
+
+/**
+ * @param {object} deps
+ * @param {import('../db/index.js').Repositories} deps.repos
+ * @param {ReturnType<typeof import('./osuApi.js').createOsuApi>} [deps.osuApi] Katılımda rank için
+ * @param {() => number} [deps.now]
+ * @param {import('pino').Logger} [deps.logger]
+ */
+export function createTournamentService({ repos, osuApi, now = Date.now, logger = defaultLogger }) {
+  /**
+   * Oyuncunun osu! bilgileri 5 dk'dan eskiyse yeniler (profil önbelleğiyle aynı kural).
+   * @param {import('../db/repositories/playerRepository.js').Player} player
+   * @param {{ required: boolean, beforeFetch?: () => Promise<unknown> }} options
+   *   required: osu! yanıt vermezse katılım reddedilir (rank aralıklı turnuva). Aksi hâlde
+   *   kayıtlı son rank kullanılır.
+   * @returns {Promise<number | null>} Güncel (veya son kaydedilen) rank
+   */
+  async function currentRank(player, { required, beforeFetch }) {
+    const fresh =
+      player.osuSyncedAt && now() - Date.parse(player.osuSyncedAt) < PROFILE_CACHE_TTL_MS;
+    if (fresh) return player.osuRank;
+
+    await beforeFetch?.();
+    try {
+      const profile = await osuApi.getUser(String(player.osuUserId));
+      repos.players.updateOsuProfile(player.id, profile, new Date(now()).toISOString());
+      return profile.rank;
+    } catch (error) {
+      if (!(error instanceof OsuApiError)) throw error;
+      if (required) throw toUserError(error);
+      logger.warn(
+        { kind: error.kind, osuUserId: player.osuUserId },
+        'osu! rank yenilenemedi, kayıtlı rank kullanılıyor',
+      );
+      return player.osuRank;
+    }
+  }
+
   return {
     /**
      * Formu doğrular, turnuvayı `kayit_acik` durumunda oluşturur ve denetim kaydı yazar.
@@ -245,6 +313,65 @@ export function createTournamentService({ repos }) {
      */
     attachAnnouncement({ guildId, tournamentId, channelId, messageId }) {
       return repos.tournaments.setAnnouncement(guildId, tournamentId, channelId, messageId);
+    },
+
+    /**
+     * Oyuncuyu turnuvaya kaydeder. Sıra: hesap bağlı mı → turnuva/durum/kontenjan ön kontrolü
+     * (gereksiz osu! isteği olmasın) → rank (aralık varsa zorunlu) → kesin kontrol ve ekleme
+     * tek transaction'da (aynı anda basılan butonlar kontenjanı aşamaz, iki kez kayıt olunamaz).
+     * @param {object} input
+     * @param {string} input.guildId
+     * @param {string} input.discordId Katılan kişi (her zaman butona basan / komutu kullanan)
+     * @param {number} input.tournamentId
+     * @param {() => Promise<unknown>} [input.beforeFetch] osu! isteğinden hemen önce çağrılır
+     * @returns {Promise<{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }>}
+     * @throws {UserError}
+     */
+    async join({ guildId, discordId, tournamentId, beforeFetch }) {
+      const player = repos.players.findByDiscordId(discordId);
+      if (!player || player.osuUserId === null) {
+        throw new UserError(
+          'Turnuvaya katılmak için önce osu! hesabını bağlamalısın.',
+          'İlk adım: `/hesap bagla` ile osu! hesabını bağla, sonra tekrar katıl.',
+        );
+      }
+
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) throw JOIN_ERRORS.turnuva_yok();
+      if (repos.participants.isParticipant(guildId, tournamentId, player.id)) {
+        throw JOIN_ERRORS.zaten_kayitli();
+      }
+      if (tournament.status !== 'kayit_acik') throw JOIN_ERRORS.kayit_kapali();
+      if (repos.participants.count(guildId, tournamentId) >= tournament.maxParticipants) {
+        throw JOIN_ERRORS.kontenjan_dolu();
+      }
+
+      const hasRange = tournament.rankMin !== null && tournament.rankMax !== null;
+      const rank = await currentRank(player, { required: hasRange, beforeFetch });
+      if (!isRankAllowed(rank, tournament)) {
+        const format = (n) => `#${n.toLocaleString('tr-TR')}`;
+        const range = `${format(tournament.rankMin)} – ${format(tournament.rankMax)}`;
+        throw new UserError(
+          Number.isInteger(rank)
+            ? `Rank'ın (${format(rank)}) bu turnuvanın aralığında değil (${range}).`
+            : `Bu turnuva rank aralığı istiyor (${range}), ama osu! hesabının şu an global rank'ı yok.`,
+          "Rank aralığı olmayan veya rank'ına uygun başka bir turnuvaya katılabilirsin.",
+        );
+      }
+
+      const result = repos.participants.add(
+        guildId,
+        tournamentId,
+        player.id,
+        Number.isInteger(rank) ? rank : null,
+        new Date(now()).toISOString(),
+      );
+      if (result !== 'eklendi') throw JOIN_ERRORS[result]();
+
+      return {
+        tournament: repos.tournaments.findById(guildId, tournamentId),
+        participantCount: repos.participants.count(guildId, tournamentId),
+      };
     },
   };
 }
