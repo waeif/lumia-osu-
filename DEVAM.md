@@ -6,8 +6,7 @@
 - `lib/permissions.js` + `/ayarlar organizator-rolu`; `/turnuva olustur` (5 alanlı modal, `canTransition`)
 - Duyuru (`lib/announcements.js`) + `/turnuva katil`/⚔️ (hesap, kontenjan, rank) + `/turnuva ayril`/🚪 (yalnızca `kayit_acik`, tek tık)
 - `/turnuva katilimcilar` (ELO sıralı tablo, ◀️ ▶️) + `/turnuva bilgi` (zaman çizelgesi, 👤 Katılımcılar); otomatik tamamlama hazır
-- `/turnuva kayit-kapat` (onaysız, duyuru 🟡) · durum geçişi + audit: `transactions.transitionTournament`
-- Hesap kaldırılınca başlamamış kayıtlar silinir + audit + duyurular güncellenir
+- `/turnuva kayit-kapat` (onaysız, duyuru 🟡; `transactions.transitionTournament` + audit); hesap kaldırınca başlamamış kayıtlar silinir
 
 ## Notlar
 - İptal sebebi zorunlu, ≤200 karakter · Öğrencinin gerçek Discord'da denemesi bekleniyor (`npm run deploy-commands`)
