@@ -95,7 +95,7 @@
 
 ### O2 — Kaydı kapatıp turnuvayı başlatma (2 adım)
 1. `/turnuva kayit-kapat turnuva:…` → durum 🟡 Kayıt kapalı; Katıl butonu devre dışı.
-2. `/turnuva baslat turnuva:…` → onay butonu → eşleşme ağacı **bir kez** üretilir (osu! rankına göre seribaşı), ilk tur eşleşmeleri ve BAY'lar kanala gönderilir; durum 🔵 Devam ediyor.
+2. `/turnuva baslat turnuva:…` → onay butonu → eşleşme ağacı **bir kez** üretilir (sunucu ELO'suna göre seribaşı; eşitlikte osu! rank'ı), ilk tur eşleşmeleri ve BAY'lar kanala gönderilir; durum 🔵 Devam ediyor.
 
 **Alternatif akışlar:**
 - `kayit_acik` iken doğrudan `baslat` → aynı işlemde kayıt da kapatılır.

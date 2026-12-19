@@ -84,10 +84,12 @@ export function createParticipantRepository(db) {
     SELECT p.player_id        AS playerId,
            pl.osu_rank        AS osuRank,
            p.osu_rank_at_join AS osuRankAtJoin,
+           COALESCE(r.elo, ${STARTING_ELO}) AS elo,
            p.joined_at        AS joinedAt
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
      WHERE t.guild_id = ? AND p.tournament_id = ?
      ORDER BY p.joined_at ASC, p.player_id ASC`);
   const selectTournamentsOfPlayer = db.prepare(`
@@ -197,10 +199,11 @@ export function createParticipantRepository(db) {
     },
 
     /**
-     * Turnuva başlarken seribaşı hesaplamak için tüm katılımcılar (güncel osu! rank'ı ile).
+     * Turnuva başlarken seribaşı hesaplamak için tüm katılımcılar (bu sunucudaki ELO ve güncel
+     * osu! rank'ı ile).
      * @param {string} guildId
      * @param {number} tournamentId
-     * @returns {{ playerId: number, osuRank: number | null, osuRankAtJoin: number | null, joinedAt: string }[]}
+     * @returns {{ playerId: number, osuRank: number | null, osuRankAtJoin: number | null, elo: number, joinedAt: string }[]}
      */
     listForSeeding(guildId, tournamentId) {
       return selectForSeeding.all(guildId, tournamentId);

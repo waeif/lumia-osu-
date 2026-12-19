@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | `olustur` | — (modal açılır) | Modal: **Ad** (≤64), **Açıklama** (≤500, isteğe bağlı), **Kontenjan** (2–64), **Maç formatı** BO (1,3,5,7,9,11,13), **Rank aralığı** (isteğe bağlı, ör. `1000-50000`) | Onay 🔒, duyuru 📢 | — |
 | `kayit-kapat` | `turnuva` (AC, `kayit_acik` olanlar) | Kaydı kapatır, Katıl butonu devre dışı | 🔒 + duyuru güncellenir | — |
-| `baslat` | `turnuva` (AC, `kayit_acik`/`kayit_kapali`) | Onay butonu → ağacı üretir, ilk turu duyurur | Onay 🔒, eşleşmeler 📢 | ✅ |
+| `baslat` | `turnuva` (AC, `kayit_acik`/`kayit_kapali`) | ≥2 katılımcı; ▶️ Başlat / ↩️ Vazgeç onayı (5 dk) → sunucu ELO'suna göre seribaşı, ağaç **bir kez** üretilir, ilk tur (BAY'lar dahil) kanala duyurulur | Onay 🔒, eşleşmeler 📢 | ✅ |
 | `iptal` | `turnuva` (AC, bitmemişler), `sebep` (metin, ≤200, **zorunlu**) | 🗑️ İptal et / ↩️ Vazgeç onayıyla iptal (5 dk, tek kullanımlık); kanala sebepli iptal duyurusu | Onay 🔒, duyuru 📢 | — |
 | `katil` | `turnuva` (AC, `kayit_acik`) | Kayıt olur (rank aralığı varsa güncel rank kontrolü) | 🔒 | ✅ |
 | `ayril` | `turnuva` (AC, oyuncunun kayıtlı olduğu, kaydı açık) | Tek tıkla ayrılır (yer varsa yeniden katılabildiği için onay sorulmaz); duyurudaki 🚪 Ayrıl butonu da aynı işi yapar | 🔒 | — |

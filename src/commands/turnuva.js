@@ -16,7 +16,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
-import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
+import { CONFIRM_TIMEOUT_MS, EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { buildAnnouncement, refreshAnnouncement } from '../lib/announcements.js';
 import {
@@ -26,6 +26,7 @@ import {
   successEmbed,
   tournamentCancelledEmbed,
   tournamentInfoEmbed,
+  tournamentStartedEmbed,
   warningEmbed,
 } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
@@ -33,8 +34,10 @@ import { foldForSearch } from '../lib/searchText.js';
 import {
   CANCELLABLE_STATUSES,
   LEAVE_STATUSES,
+  START_STATUSES,
   TOURNAMENT_LIMITS,
 } from '../services/tournamentService.js';
+import { roundName } from '../services/bracket.js';
 
 /** Oluşturma modalının customId'si. Kimlik içermez: oluşturan her zaman formu gönderen kişidir. */
 export const CREATE_MODAL_ID = 'turnuva:olustur';
@@ -123,6 +126,21 @@ export const data = new SlashCommandBuilder()
   )
   .addSubcommand((sub) =>
     sub
+      .setName('baslat')
+      .setDescription(
+        'Turnuvayı başlatır ve eşleşmeleri üretir; onay ister (yalnızca organizatörler)',
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Başlatılacak turnuva (kaydı açık veya kapalı olanlar)')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
       .setName('iptal')
       .setDescription('Turnuvayı iptal eder; onay ister, geri alınamaz (yalnızca organizatörler)')
       .addIntegerOption((option) =>
@@ -164,6 +182,7 @@ export const data = new SlashCommandBuilder()
 const AUTOCOMPLETE_STATUSES = Object.freeze({
   katil: ['kayit_acik'],
   'kayit-kapat': ['kayit_acik'],
+  baslat: [...START_STATUSES],
   iptal: [...CANCELLABLE_STATUSES],
   katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
   bilgi: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
@@ -183,6 +202,8 @@ export async function execute(interaction, ctx) {
       return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'kayit-kapat':
       return kayitKapat(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'baslat':
+      return baslat(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'iptal':
       return iptal(interaction, ctx, {
         tournamentId: interaction.options.getInteger('turnuva', true),
@@ -241,6 +262,9 @@ export const buttons = {
   katil: (interaction, ctx, rawId) => katil(interaction, ctx, parseTournamentId(rawId)),
   ayril: (interaction, ctx, rawId) => ayril(interaction, ctx, parseTournamentId(rawId)),
   sayfa: (interaction, ctx, rawId) => katilimcilar(interaction, ctx, parsePageButtonId(rawId)),
+  'baslat-onayla': (interaction, ctx, rawId) =>
+    baslatOnayla(interaction, ctx, parseTournamentId(rawId)),
+  'baslat-vazgec': (interaction) => baslatVazgec(interaction),
   'iptal-onayla': (interaction, ctx, token) => iptalOnayla(interaction, ctx, token),
   'iptal-vazgec': (interaction, ctx, token) => iptalVazgec(interaction, ctx, token),
 };
@@ -345,6 +369,130 @@ async function kayitKapat(interaction, ctx, tournamentId) {
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Başlatma 1. adım: ne olacağını açıklar; ▶️ Başlat (Success) / ↩️ Vazgeç (Secondary), 5 dk geçerli.
+ * Butonda yalnızca turnuva kimliği vardır; onayda yetki, durum ve katılımcılar yeniden okunur.
+ * Süre, Discord'un verdiği mesaj zamanından ölçülür (butona güvenilmez).
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function baslat(interaction, ctx, tournamentId) {
+  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const { tournament, participantCount, rounds, byes } = ctx.tournaments.prepareStart({
+    guildId: interaction.guildId,
+    tournamentId,
+  });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`turnuva:baslat-onayla:${tournament.id}`)
+      .setStyle(ButtonStyle.Success)
+      .setEmoji('▶️')
+      .setLabel('Başlat'),
+    new ButtonBuilder()
+      .setCustomId(`turnuva:baslat-vazgec:${tournament.id}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('↩️')
+      .setLabel('Vazgeç'),
+  );
+  const expiresAt = Math.floor((Date.now() + CONFIRM_TIMEOUT_MS) / 1000);
+  await interaction.reply({
+    embeds: [
+      warningEmbed(
+        'Turnuvayı başlatmak istiyor musun?',
+        [
+          `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** · ${TOURNAMENT_STATUS_BADGES[tournament.status]} · ${participantCount} katılımcı`,
+          '',
+          `Seribaşları sunucu ELO'suna göre belirlenir ve **${rounds}** turluk tek eleme ağacı **bir kez** üretilir.`,
+          byes > 0
+            ? `**${byes}** oyuncu ilk turu bay geçer (en üst seribaşları).`
+            : 'Bay yok: herkes ilk turda oynar.',
+          tournament.status === 'kayit_acik'
+            ? 'Kayıt hâlâ açık; başlatınca **kayıt da kapanır**.'
+            : 'Kayıt zaten kapalı.',
+          'İlk tur eşleşmeleri kanala duyurulur; durum 🔵 **Devam ediyor** olur.',
+          '',
+          `**Bu işlem geri alınamaz.** Onay <t:${expiresAt}:R> geçersiz olur.`,
+        ].join('\n'),
+        { tournamentName: tournament.name },
+      ),
+    ],
+    components: [row],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: NO_MENTIONS,
+  });
+}
+
+/**
+ * Başlatma 2. adım. Organizatör yetkisi YENİDEN kontrol edilir; süresi dolan onay işlem yapmaz.
+ * Sonuç onay mesajının yerine yazılır; başarılıysa kanala ilk tur duyurusu gider ve turnuva
+ * duyurusu 🔵 rozetle güncellenir.
+ * @param {import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function baslatOnayla(interaction, ctx, tournamentId) {
+  await interaction.deferUpdate();
+  let result;
+  try {
+    const createdAt = interaction.message?.createdTimestamp ?? 0;
+    if (Date.now() - createdAt > CONFIRM_TIMEOUT_MS) {
+      throw new UserError('Bu onayın süresi doldu.', '`/turnuva baslat` komutunu tekrar çalıştır.');
+    }
+    requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+    result = ctx.tournaments.start({
+      guildId: interaction.guildId,
+      actorId: interaction.user.id,
+      tournamentId,
+    });
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    await interaction.editReply({
+      embeds: [errorEmbed(error.what, error.next)],
+      components: [],
+      allowedMentions: NO_MENTIONS,
+    });
+    return;
+  }
+
+  const { tournament, participantCount, rounds, firstRound } = result;
+  await interaction.editReply({
+    embeds: [
+      successEmbed(
+        'Turnuva başladı',
+        `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** başladı. İlk tur eşleşmeleri kanala duyuruldu.`,
+        { tournamentName: tournament.name },
+      ),
+    ],
+    components: [],
+    allowedMentions: NO_MENTIONS,
+  });
+  await interaction.followUp({
+    embeds: [
+      tournamentStartedEmbed(tournament, {
+        firstRound,
+        rounds,
+        roundTitle: roundName(1, rounds),
+        participantCount,
+      }),
+    ],
+    allowedMentions: NO_MENTIONS,
+  });
+  await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Başlatmadan vazgeçilir; veritabanında hiçbir şey değişmemiştir.
+ * @param {import('discord.js').ButtonInteraction} interaction
+ */
+async function baslatVazgec(interaction) {
+  await interaction.update({
+    embeds: [infoEmbed('Başlatma vazgeçildi', 'Turnuva olduğu gibi duruyor.')],
+    components: [],
+    allowedMentions: NO_MENTIONS,
+  });
 }
 
 /**
