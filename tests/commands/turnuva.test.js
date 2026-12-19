@@ -725,6 +725,190 @@ describe('/turnuva iptal', () => {
   });
 });
 
+describe('/turnuva baslat', () => {
+  let tournamentId;
+  beforeEach(async () => {
+    await submit(); // duyurusu CHANNEL/MESSAGE olan "Kış Kupası"
+    tournamentId = t.db.prepare('SELECT id FROM tournaments').get().id;
+  });
+
+  /** n katılımcı ekler; osu! adları oyuncu1, oyuncu2 … */
+  function addPlayers(n) {
+    for (let i = 1; i <= n; i++) {
+      const p = t.repos.players.getOrCreate(`3000000000000009${String(i).padStart(2, '0')}`);
+      t.repos.players.linkOsuAccount(p.id, {
+        osuUserId: 9000 + i,
+        username: `oyuncu${i}`,
+        countryCode: 'TR',
+        rank: 1000 * i,
+        pp: 1000,
+        avatarUrl: null,
+      });
+      t.repos.participants.add(GUILD_A, tournamentId, p.id, 1000 * i);
+    }
+  }
+  function startCommand(memberValue = organizer()) {
+    const interaction = fakeInteraction({ memberValue });
+    interaction.options = { getSubcommand: () => 'baslat', getInteger: () => tournamentId };
+    return interaction;
+  }
+  function press(customId, { memberValue = organizer(), createdTimestamp = Date.now() } = {}) {
+    const interaction = fakeInteraction({ memberValue, customId });
+    interaction.message = { id: '700000000000000099', createdTimestamp };
+    interaction.update = vi.fn(async () => {
+      interaction.replied = true;
+    });
+    interaction.deferUpdate = vi.fn(async () => {
+      interaction.deferred = true;
+    });
+    const channel = { messages: { edit: vi.fn(async () => {}) } };
+    interaction.client = { channels: { fetch: vi.fn(async () => channel) } };
+    interaction.channelMock = channel;
+    return interaction;
+  }
+  async function ask(memberValue) {
+    const interaction = startCommand(memberValue);
+    await runCommand(interaction);
+    const reply = lastReply(interaction);
+    const [confirm, cancel] = reply.components?.[0]?.toJSON().components ?? [];
+    return { reply, confirm, cancel };
+  }
+  const status = () => t.repos.tournaments.findById(GUILD_A, tournamentId).status;
+  const matchCount = () => t.db.prepare('SELECT COUNT(*) AS n FROM matches').get().n;
+  const lastEdit = (interaction) => interaction.editReply.mock.calls.at(-1)[0];
+
+  it('1. adım: tur ve bay sayısını açıklar, ▶️ Başlat / ↩️ Vazgeç; hiçbir şey değişmez', async () => {
+    addPlayers(5);
+    const { reply, confirm, cancel } = await ask();
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    const embed = reply.embeds[0].data;
+    expect(embed.color).toBe(COLORS.warning);
+    expect(embed.description).toContain('**3** turluk');
+    expect(embed.description).toContain('**3** oyuncu ilk turu bay');
+    expect(embed.description).toContain('kayıt da kapanır');
+    expect(embed.description).toContain('geri alınamaz');
+    expect(confirm).toMatchObject({ label: 'Başlat', style: ButtonStyle.Success });
+    expect(confirm.custom_id).toBe(`turnuva:baslat-onayla:${tournamentId}`);
+    expect(cancel).toMatchObject({ label: 'Vazgeç', style: ButtonStyle.Secondary });
+    expect(status()).toBe('kayit_acik');
+    expect(matchCount()).toBe(0);
+  });
+
+  it('yetkisiz kullanıcı baslat kullanamaz: onay bile gösterilmez', async () => {
+    addPlayers(4);
+    const { reply, confirm } = await ask(player());
+    expect(reply.embeds[0].data.color).toBe(COLORS.error);
+    expect(confirm).toBeUndefined();
+  });
+
+  it('yetkisiz kullanıcı onay butonuna bassa bile turnuva başlamaz', async () => {
+    addPlayers(4);
+    const interaction = press(`turnuva:baslat-onayla:${tournamentId}`, { memberValue: player() });
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(lastEdit(interaction).embeds[0].data.color).toBe(COLORS.error);
+    expect(status()).toBe('kayit_acik');
+    expect(matchCount()).toBe(0);
+  });
+
+  it.each([0, 1])('%i katılımcıyla başlatılamaz ve ne yapılacağı söylenir', async (n) => {
+    addPlayers(n);
+    const { reply, confirm } = await ask();
+    expect(reply.embeds[0].data.description).toContain('en az 2 katılımcı');
+    expect(confirm).toBeUndefined();
+  });
+
+  it('onay: ağaç üretilir, durum 🔵, kanala ilk tur duyurusu, turnuva duyurusu güncellenir', async () => {
+    addPlayers(5);
+    const interaction = press(`turnuva:baslat-onayla:${tournamentId}`);
+    await handleButton(interaction, commands, ctx, quietLogger());
+
+    expect(status()).toBe('devam_ediyor');
+    expect(matchCount()).toBe(7); // 8'lik ağaç
+    const edited = lastEdit(interaction);
+    expect(edited.components).toEqual([]);
+    expect(edited.embeds[0].data.color).toBe(COLORS.success);
+
+    const notice = lastFollowUp(interaction);
+    expect(notice.flags).toBeUndefined(); // herkes görür
+    expect(notice.allowedMentions).toEqual({ parse: [] });
+    const text = notice.embeds[0].data.description;
+    expect(text).toContain('**Çeyrek Final**');
+    expect(text).toContain('oyuncu4');
+    expect(text).toContain('vs');
+    expect(text.match(/BAY/g)).toHaveLength(3);
+
+    const payload = interaction.channelMock.messages.edit.mock.calls[0][1];
+    expect(payload.embeds[0].data.fields[0].value).toBe('🔵 Devam ediyor');
+    expect(payload.components[0].toJSON().components.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('ikinci basış ağacı yeniden üretmez', async () => {
+    addPlayers(2);
+    await handleButton(
+      press(`turnuva:baslat-onayla:${tournamentId}`),
+      commands,
+      ctx,
+      quietLogger(),
+    );
+    const again = press(`turnuva:baslat-onayla:${tournamentId}`);
+    await handleButton(again, commands, ctx, quietLogger());
+    expect(lastEdit(again).embeds[0].data.description).toContain('zaten başladı');
+    expect(again.followUp).not.toHaveBeenCalled();
+    expect(matchCount()).toBe(1);
+  });
+
+  it('süresi dolan onay işlem yapmaz', async () => {
+    addPlayers(2);
+    const interaction = press(`turnuva:baslat-onayla:${tournamentId}`, {
+      createdTimestamp: Date.now() - 6 * 60_000,
+    });
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(lastEdit(interaction).embeds[0].data.description).toContain('süresi doldu');
+    expect(status()).toBe('kayit_acik');
+  });
+
+  it('Vazgeç: hiçbir şey değişmez', async () => {
+    addPlayers(2);
+    const interaction = press(`turnuva:baslat-vazgec:${tournamentId}`);
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(interaction.update.mock.calls[0][0].components).toEqual([]);
+    expect(status()).toBe('kayit_acik');
+  });
+
+  it('bitmiş turnuva başlatılamaz', async () => {
+    addPlayers(2);
+    t.repos.tournaments.cancel(GUILD_A, tournamentId, 'x');
+    const { reply } = await ask();
+    expect(reply.embeds[0].data.description).toContain('başlatılamaz');
+  });
+
+  it('öneri listesinde kaydı açık ve kapalı turnuvalar', () => {
+    const closed = t.repos.tournaments.create(GUILD_A, {
+      name: 'Kapalı',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    t.repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+    const done = t.repos.tournaments.create(GUILD_A, {
+      name: 'İptal',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    t.repos.tournaments.cancel(GUILD_A, done, 'x');
+    const choices = autocomplete(
+      {
+        guildId: GUILD_A,
+        options: {
+          getSubcommand: () => 'baslat',
+          getFocused: () => ({ name: 'turnuva', value: '' }),
+        },
+      },
+      ctx,
+    );
+    expect(choices.map((c) => c.value).sort()).toEqual([tournamentId, closed].sort());
+  });
+});
+
 describe('/turnuva bilgi', () => {
   let tournamentId;
   beforeEach(() => {
@@ -813,7 +997,7 @@ describe('otomatik tamamlama: tüm alt komutlar (görev 11)', () => {
   it('turnuva seçeneği olan her alt komutta öneri açık ve seçenek zorunlu tam sayı', () => {
     const subs = subcommandsWithTournament();
     expect(subs.map(([name]) => name).sort()).toEqual(
-      ['ayril', 'bilgi', 'iptal', 'katil', 'katilimcilar', 'kayit-kapat'].sort(),
+      ['ayril', 'baslat', 'bilgi', 'iptal', 'katil', 'katilimcilar', 'kayit-kapat'].sort(),
     );
     for (const [, option] of subs) {
       expect(option).toMatchObject({ type: 4, required: true, autocomplete: true, min_value: 1 });

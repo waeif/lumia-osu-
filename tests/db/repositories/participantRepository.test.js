@@ -176,8 +176,20 @@ describe('participantRepository listeleri', () => {
     });
 
     expect(repos.participants.listForSeeding(GUILD_A, tId)).toEqual([
-      { playerId: a.id, osuRank: 450, osuRankAtJoin: 500, joinedAt: '2026-12-16T10:00:00.000Z' },
-      { playerId: b.id, osuRank: null, osuRankAtJoin: 300, joinedAt: '2026-12-16T11:00:00.000Z' },
+      {
+        playerId: a.id,
+        osuRank: 450,
+        osuRankAtJoin: 500,
+        elo: 1000,
+        joinedAt: '2026-12-16T10:00:00.000Z',
+      },
+      {
+        playerId: b.id,
+        osuRank: null,
+        osuRankAtJoin: 300,
+        elo: 1000,
+        joinedAt: '2026-12-16T11:00:00.000Z',
+      },
     ]);
     expect(repos.participants.listForSeeding(GUILD_B, tId)).toEqual([]);
   });

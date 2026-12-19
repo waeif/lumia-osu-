@@ -417,3 +417,38 @@ export function tournamentCancelledEmbed(tournament, { reason, actorId }) {
     tournamentName: tournament.name,
   });
 }
+
+/**
+ * Kanala giden başlama duyurusu: ilk turun eşleşmeleri (herkes görür). Oyuncular osu! adlarıyla,
+ * hizalı kod bloğunda gösterilir; bahsetme yapılmaz. Bay geçenler "BAY" olarak yazılır.
+ * 64 kişilik turnuvada en fazla 32 satır olur; açıklama sınırına sığar.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {{ firstRound: import('../db/repositories/matchRepository.js').MatchDetail[], rounds: number, roundTitle: string, participantCount: number }} input
+ */
+export function tournamentStartedEmbed(
+  tournament,
+  { firstRound, rounds, roundTitle, participantCount },
+) {
+  const name = (value) => truncate(codeSafe(value ?? '(hesap yok)'), NAME_COLUMN);
+  const lines = firstRound.map((m) => {
+    const no = String(m.position).padStart(2);
+    if (m.status === 'bay') {
+      const player = m.player1Id !== null ? m.player1Name : m.player2Name;
+      return `${no}  ${name(player).padEnd(NAME_COLUMN)}  →  BAY (tur atlar)`;
+    }
+    return `${no}  ${name(m.player1Name).padEnd(NAME_COLUMN)}  vs  ${name(m.player2Name)}`;
+  });
+  return createEmbed({
+    color: COLORS.info,
+    title: `🔵 Turnuva başladı · ${escapeMarkdown(tournament.name)}`,
+    description: [
+      `${EMOJI.player} **${participantCount}** oyuncu · **${rounds}** tur · BO${tournament.bestOf}`,
+      '',
+      `**${roundTitle}**`,
+      '```',
+      ...lines,
+      '```',
+    ].join('\n'),
+    tournamentName: tournament.name,
+  });
+}

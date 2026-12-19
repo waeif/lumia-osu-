@@ -6,6 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../db/pagination.js';
 import { CONFIRM_TIMEOUT_MS } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
+import { canTransition } from '../lib/tournamentStatus.js';
+import { bracketSize, generateBracket, seedParticipants } from './bracket.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
 import { toUserError } from './osuErrors.js';
@@ -50,30 +52,8 @@ export function validateCancelReason(raw) {
 
 /** @typedef {import('../db/repositories/tournamentRepository.js').TournamentStatus} TournamentStatus */
 
-/**
- * İzinli durum geçişleri (docs/veri-modeli.md):
- * kayit_acik → kayit_kapali | devam_ediyor | iptal
- * kayit_kapali → devam_ediyor | iptal
- * devam_ediyor → tamamlandi | iptal
- * tamamlandi, iptal → (son durum, geçiş yok)
- * @type {Readonly<Record<TournamentStatus, readonly TournamentStatus[]>>}
- */
-export const TRANSITIONS = Object.freeze({
-  kayit_acik: Object.freeze(['kayit_kapali', 'devam_ediyor', 'iptal']),
-  kayit_kapali: Object.freeze(['devam_ediyor', 'iptal']),
-  devam_ediyor: Object.freeze(['tamamlandi', 'iptal']),
-  tamamlandi: Object.freeze([]),
-  iptal: Object.freeze([]),
-});
-
-/**
- * @param {TournamentStatus} from
- * @param {TournamentStatus} to
- * @returns {boolean}
- */
-export function canTransition(from, to) {
-  return Object.hasOwn(TRANSITIONS, from) && TRANSITIONS[from].includes(to);
-}
+// Durum makinesi tek kaynakta; servis kullananlar için buradan da dışa verilir.
+export { canTransition, TRANSITIONS } from '../lib/tournamentStatus.js';
 
 /**
  * Kontrol ve biçim karakterleri (sıfır genişlikli boşluk, yön değiştirme vb.) — adlarda
@@ -285,6 +265,42 @@ function cannotCloseError(status) {
       );
   }
 }
+
+/** Başlatılabilen durumlar: kaydı açıksa kayıt da aynı işlemde kapanır. */
+export const START_STATUSES = Object.freeze(['kayit_acik', 'kayit_kapali']);
+
+/** Başlatmak için gereken en az katılımcı. */
+export const MIN_START_PARTICIPANTS = 2;
+
+/**
+ * Turnuva başlatılamıyorsa güncel duruma göre ne yapılacağını söyleyen hata.
+ * @param {string | undefined} status
+ */
+function cannotStartError(status) {
+  switch (status) {
+    case 'devam_ediyor':
+      return new UserError(
+        'Bu turnuva zaten başladı.',
+        'Turnuvanın durumunu `/turnuva bilgi` ile görebilirsin.',
+      );
+    case undefined:
+      return new UserError(
+        'Bu turnuva bulunamadı.',
+        'Turnuvayı `/turnuva baslat` listesinden seç.',
+      );
+    default:
+      return new UserError(
+        'Bu turnuva bitti veya iptal edildi; başlatılamaz.',
+        'Yeni bir turnuva için `/turnuva olustur` kullan.',
+      );
+  }
+}
+
+const TOO_FEW_TO_START = (count) =>
+  new UserError(
+    `Turnuvayı başlatmak için en az ${MIN_START_PARTICIPANTS} katılımcı gerekir (şu an ${count}).`,
+    'Kayıt açıksa oyuncuların katılmasını bekle; gerekirse turnuvayı `/turnuva iptal` ile iptal et.',
+  );
 
 /** İptal edilebilen durumlar: bitmemiş turnuvalar. */
 export const CANCELLABLE_STATUSES = Object.freeze(['kayit_acik', 'kayit_kapali', 'devam_ediyor']);
@@ -502,6 +518,65 @@ export function createTournamentService({
       return {
         tournament: repos.tournaments.findById(guildId, tournamentId),
         participantCount: repos.participants.count(guildId, tournamentId),
+      };
+    },
+
+    /**
+     * Başlatma 1. adım: turnuvanın başlatılabildiğini kontrol eder ve onay ekranı için özet
+     * döner. Veritabanında hiçbir şey değişmez; ağaç onayda, o anki katılımcılarla üretilir.
+     * @param {{ guildId: string, tournamentId: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, rounds: number, byes: number }}
+     * @throws {UserError}
+     */
+    prepareStart({ guildId, tournamentId }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament || !START_STATUSES.includes(tournament.status)) {
+        throw cannotStartError(tournament?.status);
+      }
+      const participantCount = repos.participants.count(guildId, tournamentId);
+      if (participantCount < MIN_START_PARTICIPANTS) throw TOO_FEW_TO_START(participantCount);
+      const size = bracketSize(participantCount);
+      return {
+        tournament,
+        participantCount,
+        rounds: Math.log2(size),
+        byes: size - participantCount,
+      };
+    },
+
+    /**
+     * Başlatma 2. adım: seribaşlarını (sunucu ELO'su) hesaplar, ağacı **bir kez** üretir ve
+     * durum + seribaşı + maçlar + denetim kaydını tek transaction'da yazar. Çift basışta ikinci
+     * istek durum kontrolünde durur. Yetki (organizatör) komut katmanında kontrol edilir.
+     * @param {{ guildId: string, actorId: string, tournamentId: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, rounds: number, firstRound: import('../db/repositories/matchRepository.js').MatchDetail[] }}
+     * @throws {UserError}
+     */
+    start({ guildId, actorId, tournamentId }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament || !START_STATUSES.includes(tournament.status)) {
+        throw cannotStartError(tournament?.status);
+      }
+      const candidates = repos.participants.listForSeeding(guildId, tournamentId);
+      if (candidates.length < MIN_START_PARTICIPANTS) throw TOO_FEW_TO_START(candidates.length);
+
+      const seeds = seedParticipants(candidates);
+      const result = repos.transactions.startTournament(guildId, {
+        tournamentId,
+        actorId,
+        seeds,
+        matches: generateBracket(seeds),
+        now: new Date(now()).toISOString(),
+      });
+      if (!result.ok) {
+        // Başka bir organizatör az önce başlatmış veya iptal etmiş olabilir.
+        throw cannotStartError(repos.tournaments.findById(guildId, tournamentId)?.status);
+      }
+      return {
+        tournament: repos.tournaments.findById(guildId, tournamentId),
+        participantCount: candidates.length,
+        rounds: Math.log2(bracketSize(candidates.length)),
+        firstRound: repos.matches.listByTournament(guildId, tournamentId, 1),
       };
     },
 
