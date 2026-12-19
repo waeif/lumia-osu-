@@ -380,3 +380,129 @@ describe('closeRegistration', () => {
     expect(t.repos.tournaments.findById(GUILD_B, other).status).toBe('kayit_acik');
   });
 });
+
+describe('iptal (prepareCancel / confirmCancel / discardCancel)', () => {
+  let clock, cancelService, tokenNo;
+  beforeEach(() => {
+    clock = NOW;
+    tokenNo = 0;
+    cancelService = createTournamentService({
+      repos: t.repos,
+      osuApi,
+      now: () => clock,
+      logger,
+      randomToken: () => `token${++tokenNo}`,
+    });
+  });
+  const prepare = (tournamentId, extra = {}) =>
+    cancelService.prepareCancel({
+      guildId: GUILD_A,
+      actorId: ORGANIZER,
+      tournamentId,
+      reason: 'Yetersiz katılım',
+      ...extra,
+    });
+  const confirm = (token, extra = {}) =>
+    cancelService.confirmCancel({ guildId: GUILD_A, actorId: ORGANIZER, token, ...extra });
+  const status = (id, guildId = GUILD_A) => t.repos.tournaments.findById(guildId, id).status;
+
+  describe('validateCancelReason (prepareCancel üzerinden)', () => {
+    it.each([
+      ['', /boş olamaz/],
+      ['   ', /boş olamaz/],
+      ['x'.repeat(201), /200 karakter/],
+      ['gizli\u200bkarakter', /görünmeyen/],
+    ])('"%s" reddedilir', (reason, message) => {
+      expect(() => prepare(tournament(), { reason })).toThrow(message);
+    });
+
+    it('boşluklar temizlenir; 200 karakter kabul', () => {
+      expect(prepare(tournament(), { reason: '  çok   az kişi  ' }).reason).toBe('çok az kişi');
+      expect(prepare(tournament(), { reason: 'x'.repeat(200) }).reason).toHaveLength(200);
+    });
+  });
+
+  it('1. adım veritabanını değiştirmez; onay 5 dk geçerli', () => {
+    const id = tournament();
+    const pending = prepare(id);
+    expect(pending).toMatchObject({ token: 'token1', participantCount: 0 });
+    expect(pending.expiresAt).toBe(NOW + 5 * 60_000);
+    expect(status(id)).toBe('kayit_acik');
+  });
+
+  it('onaylayınca iptal eder ve sebebi saklar; onay tek kullanımlık', () => {
+    const id = tournament();
+    const { token } = prepare(id);
+    const result = confirm(token);
+    expect(result.tournament).toMatchObject({ status: 'iptal', cancelReason: 'Yetersiz katılım' });
+    expect(result.reason).toBe('Yetersiz katılım');
+    expect(() => confirm(token)).toThrow(/artık geçerli değil/);
+  });
+
+  it.each(['kayit_kapali', 'devam_ediyor'])('%s turnuva iptal edilebilir', (to) => {
+    const id = tournament();
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'kayit_acik', to);
+    confirm(prepare(id).token);
+    expect(status(id)).toBe('iptal');
+  });
+
+  it('bitmiş veya iptal edilmiş turnuva için onay oluşturulmaz', () => {
+    const id = tournament();
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'kayit_acik', 'devam_ediyor');
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'devam_ediyor', 'tamamlandi');
+    expect(() => prepare(id)).toThrow(/zaten bitti/);
+  });
+
+  it('onay beklerken turnuva iptal edilirse ikinci iptal yapılmaz', () => {
+    const id = tournament();
+    const first = prepare(id);
+    const second = cancelService.prepareCancel({
+      guildId: GUILD_A,
+      actorId: '300000000000000002',
+      tournamentId: id,
+      reason: 'başka',
+    });
+    confirm(first.token);
+    expect(() => confirm(second.token, { actorId: '300000000000000002' })).toThrow(/zaten bitti/);
+    expect(t.repos.tournaments.findById(GUILD_A, id).cancelReason).toBe('Yetersiz katılım');
+  });
+
+  it('süresi dolan onay kullanılamaz', () => {
+    const id = tournament();
+    const { token } = prepare(id);
+    clock += 5 * 60_000;
+    expect(() => confirm(token)).toThrow(/artık geçerli değil/);
+    expect(status(id)).toBe('kayit_acik');
+  });
+
+  it('onayı yalnızca oluşturan kişi, aynı sunucuda kullanabilir', () => {
+    const id = tournament();
+    const { token } = prepare(id);
+    expect(() => confirm(token, { actorId: '300000000000000099' })).toThrow(/sana ait değil/);
+    expect(() => confirm(token, { guildId: GUILD_B })).toThrow(/sana ait değil/);
+    expect(status(id)).toBe('kayit_acik');
+    expect(() => confirm(token)).not.toThrow(); // onay hâlâ sahibinde geçerli
+  });
+
+  it('aynı turnuva için yeni onay eskisini geçersiz yapar', () => {
+    const id = tournament();
+    const old = prepare(id, { reason: 'eski' });
+    const fresh = prepare(id, { reason: 'yeni' });
+    expect(() => confirm(old.token)).toThrow(/artık geçerli değil/);
+    expect(confirm(fresh.token).reason).toBe('yeni');
+  });
+
+  it('vazgeçince onay silinir; başkasının onayına dokunulmaz', () => {
+    const id = tournament();
+    const { token } = prepare(id);
+    expect(cancelService.discardCancel({ actorId: '300000000000000099', token })).toBe(false);
+    expect(cancelService.discardCancel({ actorId: ORGANIZER, token })).toBe(true);
+    expect(() => confirm(token)).toThrow(/artık geçerli değil/);
+    expect(status(id)).toBe('kayit_acik');
+  });
+
+  it('başka sunucunun turnuvası için onay oluşturulmaz', () => {
+    const other = tournament({ guildId: GUILD_B });
+    expect(() => prepare(other)).toThrow(/bulunamadı/);
+  });
+});

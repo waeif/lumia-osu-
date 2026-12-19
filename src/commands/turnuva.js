@@ -19,9 +19,21 @@ import {
 import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { buildAnnouncement, refreshAnnouncement } from '../lib/announcements.js';
-import { participantListEmbed, successEmbed, tournamentInfoEmbed } from '../lib/embeds.js';
+import {
+  errorEmbed,
+  infoEmbed,
+  participantListEmbed,
+  successEmbed,
+  tournamentCancelledEmbed,
+  tournamentInfoEmbed,
+  warningEmbed,
+} from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
-import { LEAVE_STATUSES, TOURNAMENT_LIMITS } from '../services/tournamentService.js';
+import {
+  CANCELLABLE_STATUSES,
+  LEAVE_STATUSES,
+  TOURNAMENT_LIMITS,
+} from '../services/tournamentService.js';
 
 /** Oluşturma modalının customId'si. Kimlik içermez: oluşturan her zaman formu gönderen kişidir. */
 export const CREATE_MODAL_ID = 'turnuva:olustur';
@@ -110,6 +122,27 @@ export const data = new SlashCommandBuilder()
   )
   .addSubcommand((sub) =>
     sub
+      .setName('iptal')
+      .setDescription('Turnuvayı iptal eder; onay ister, geri alınamaz (yalnızca organizatörler)')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('İptal edilecek turnuva (yalnızca bitmemiş olanlar)')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('sebep')
+          .setDescription('Katılımcıların göreceği iptal sebebi (en fazla 200 karakter)')
+          .setRequired(true)
+          .setMinLength(1)
+          .setMaxLength(TOURNAMENT_LIMITS.cancelReasonMax),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
       .setName('bilgi')
       .setDescription('Turnuvanın durumunu, kontenjanını ve kurallarını gösterir')
       .addIntegerOption((option) =>
@@ -130,6 +163,7 @@ export const data = new SlashCommandBuilder()
 const AUTOCOMPLETE_STATUSES = Object.freeze({
   katil: ['kayit_acik'],
   'kayit-kapat': ['kayit_acik'],
+  iptal: [...CANCELLABLE_STATUSES],
   katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
   bilgi: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
 });
@@ -148,6 +182,11 @@ export async function execute(interaction, ctx) {
       return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'kayit-kapat':
       return kayitKapat(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'iptal':
+      return iptal(interaction, ctx, {
+        tournamentId: interaction.options.getInteger('turnuva', true),
+        reason: interaction.options.getString('sebep', true),
+      });
     case 'bilgi':
       return bilgi(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'katilimcilar':
@@ -201,6 +240,8 @@ export const buttons = {
   katil: (interaction, ctx, rawId) => katil(interaction, ctx, parseTournamentId(rawId)),
   ayril: (interaction, ctx, rawId) => ayril(interaction, ctx, parseTournamentId(rawId)),
   sayfa: (interaction, ctx, rawId) => katilimcilar(interaction, ctx, parsePageButtonId(rawId)),
+  'iptal-onayla': (interaction, ctx, token) => iptalOnayla(interaction, ctx, token),
+  'iptal-vazgec': (interaction, ctx, token) => iptalVazgec(interaction, ctx, token),
 };
 
 /**
@@ -303,6 +344,117 @@ async function kayitKapat(interaction, ctx, tournamentId) {
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * İptal 1. adım: ne olacağını açıklar; 🗑️ İptal et (Danger) / ↩️ Vazgeç (Secondary), 5 dk geçerli.
+ * Sebep ve turnuva sunucuda bekleyen onayda tutulur; butonda yalnızca rastgele bir anahtar vardır.
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {{ tournamentId: number, reason: string }} input
+ */
+async function iptal(interaction, ctx, { tournamentId, reason }) {
+  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const pending = ctx.tournaments.prepareCancel({
+    guildId: interaction.guildId,
+    actorId: interaction.user.id,
+    tournamentId,
+    reason,
+  });
+  const { tournament } = pending;
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`turnuva:iptal-onayla:${pending.token}`)
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('🗑️')
+      .setLabel('İptal et'),
+    new ButtonBuilder()
+      .setCustomId(`turnuva:iptal-vazgec:${pending.token}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('↩️')
+      .setLabel('Vazgeç'),
+  );
+  await interaction.reply({
+    embeds: [
+      warningEmbed(
+        'Turnuvayı iptal etmek istiyor musun?',
+        [
+          `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** · ${TOURNAMENT_STATUS_BADGES[tournament.status]} · ${pending.participantCount} katılımcı`,
+          `**Sebep:** ${escapeMarkdown(pending.reason)}`,
+          '',
+          'Turnuva 🔴 **İptal** olur: kimse katılamaz, kalan maçlar oynanmaz.',
+          'Katılımcı listesi ve oynanmış maçların ELO değişiklikleri **korunur**.',
+          'Kanala sebebiyle birlikte iptal duyurusu yapılır.',
+          '',
+          `**Bu işlem geri alınamaz.** Onay <t:${Math.floor(pending.expiresAt / 1000)}:R> geçersiz olur.`,
+        ].join('\n'),
+        { tournamentName: tournament.name },
+      ),
+    ],
+    components: [row],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: NO_MENTIONS,
+  });
+}
+
+/**
+ * İptal 2. adım. Organizatör yetkisi YENİDEN kontrol edilir (onay beklerken rol alınmış olabilir).
+ * Sonuç onay mesajının yerine yazılır ve butonlar kaldırılır; başarılıysa kanala herkese açık
+ * iptal duyurusu gider ve turnuva duyurusu güncellenir.
+ * @param {import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {string | null} token
+ */
+async function iptalOnayla(interaction, ctx, token) {
+  let result;
+  try {
+    requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+    result = ctx.tournaments.confirmCancel({
+      guildId: interaction.guildId,
+      actorId: interaction.user.id,
+      token: token ?? '',
+    });
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    await interaction.update({
+      embeds: [errorEmbed(error.what, error.next)],
+      components: [],
+      allowedMentions: NO_MENTIONS,
+    });
+    return;
+  }
+
+  const { tournament, participantCount, reason } = result;
+  await interaction.update({
+    embeds: [
+      successEmbed(
+        'Turnuva iptal edildi',
+        `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** iptal edildi. Kanala duyuru yapıldı.`,
+        { tournamentName: tournament.name },
+      ),
+    ],
+    components: [],
+    allowedMentions: NO_MENTIONS,
+  });
+  await interaction.followUp({
+    embeds: [tournamentCancelledEmbed(tournament, { reason, actorId: interaction.user.id })],
+    allowedMentions: NO_MENTIONS,
+  });
+  await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * @param {import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {string | null} token
+ */
+async function iptalVazgec(interaction, ctx, token) {
+  ctx.tournaments.discardCancel({ actorId: interaction.user.id, token: token ?? '' });
+  await interaction.update({
+    embeds: [infoEmbed('İptal vazgeçildi', 'Turnuva olduğu gibi devam ediyor.')],
+    components: [],
+    allowedMentions: NO_MENTIONS,
+  });
 }
 
 /**

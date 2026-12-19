@@ -601,3 +601,38 @@ describe('transitionTournament', () => {
     expect(audit()).toEqual([]);
   });
 });
+
+describe('cancelTournament', () => {
+  it('iptal eder, sebebi saklar ve önceki durumla denetim kaydı yazar', () => {
+    const { tournamentId } = openTournament(2);
+    const result = repos.transactions.cancelTournament(GUILD_A, {
+      tournamentId,
+      actorId: ORGANIZER,
+      reason: 'Yetersiz katılım',
+    });
+    expect(result).toEqual({ ok: true, from: 'kayit_acik' });
+    const tournament = repos.tournaments.findById(GUILD_A, tournamentId);
+    expect(tournament).toMatchObject({ status: 'iptal', cancelReason: 'Yetersiz katılım' });
+    expect(tournament.finishedAt).not.toBeNull();
+    expect(repos.participants.count(GUILD_A, tournamentId)).toBe(2); // kayıtlar korunur
+    const row = t.db.prepare('SELECT action, details FROM audit_log').get();
+    expect(row.action).toBe('turnuva_iptal');
+    expect(JSON.parse(row.details)).toEqual({
+      from: 'kayit_acik',
+      to: 'iptal',
+      reason: 'Yetersiz katılım',
+    });
+  });
+
+  it('bitmiş, iptal edilmiş veya başka sunucudaki turnuvada hiçbir şey yazmaz', () => {
+    const { tournamentId } = openTournament(2);
+    const input = { tournamentId, actorId: ORGANIZER, reason: 'x' };
+    expect(repos.transactions.cancelTournament(GUILD_B, input).ok).toBe(false);
+    repos.transactions.cancelTournament(GUILD_A, input);
+    expect(repos.transactions.cancelTournament(GUILD_A, input)).toEqual({
+      ok: false,
+      reason: 'iptal_edilemez',
+    });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n).toBe(1);
+  });
+});

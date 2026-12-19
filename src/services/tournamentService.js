@@ -2,7 +2,9 @@
  * Turnuva iş kuralları. Discord'dan bağımsızdır; form değerleri düz metin olarak gelir.
  * Yetki kontrolü (organizatör) komut katmanında `lib/permissions.js` ile yapılır.
  */
+import { randomBytes } from 'node:crypto';
 import { DEFAULT_PAGE_SIZE } from '../db/pagination.js';
+import { CONFIRM_TIMEOUT_MS } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
@@ -17,7 +19,34 @@ export const TOURNAMENT_LIMITS = Object.freeze({
   bestOf: Object.freeze([1, 3, 5, 7, 9, 11, 13]),
   /** osu! global rank üst sınırı (gerçekçi olmayan sayıları reddetmek için). */
   rankMax: 10_000_000,
+  cancelReasonMax: 200,
 });
+
+/**
+ * İptal sebebini doğrular: boş olamaz, en fazla 200 karakter, görünmeyen karakter yok.
+ * @param {string} raw
+ * @returns {string} Temizlenmiş sebep
+ * @throws {UserError}
+ */
+export function validateCancelReason(raw) {
+  const reason = (raw ?? '').trim().replace(/\s{2,}/g, ' ');
+  if (reason.length === 0) {
+    throw new UserError('**sebep** boş olamaz.', 'Katılımcıların göreceği kısa bir sebep yaz.');
+  }
+  if (reason.length > TOURNAMENT_LIMITS.cancelReasonMax) {
+    throw new UserError(
+      `**sebep** en fazla ${TOURNAMENT_LIMITS.cancelReasonMax} karakter olabilir.`,
+      'Sebebi kısalt.',
+    );
+  }
+  if (/[\p{Cc}\p{Cf}]/u.test(reason)) {
+    throw new UserError(
+      '**sebep** görünmeyen veya özel karakter içeriyor.',
+      'Sebebi elle yeniden yaz.',
+    );
+  }
+  return reason;
+}
 
 /** @typedef {import('../db/repositories/tournamentRepository.js').TournamentStatus} TournamentStatus */
 
@@ -257,6 +286,21 @@ function cannotCloseError(status) {
   }
 }
 
+/** İptal edilebilen durumlar: bitmemiş turnuvalar. */
+export const CANCELLABLE_STATUSES = Object.freeze(['kayit_acik', 'kayit_kapali', 'devam_ediyor']);
+
+const ALREADY_FINISHED = () =>
+  new UserError(
+    'Bu turnuva zaten bitti veya iptal edildi.',
+    'Durumunu `/turnuva bilgi` ile görebilirsin.',
+  );
+
+const CONFIRMATION_GONE = () =>
+  new UserError(
+    'Bu onay artık geçerli değil (süresi doldu ya da zaten kullanıldı).',
+    '`/turnuva iptal` komutunu tekrar çalıştır.',
+  );
+
 /** Oyuncu kendi isteğiyle yalnızca kayıt açıkken ayrılabilir. */
 export const LEAVE_STATUSES = Object.freeze(['kayit_acik']);
 
@@ -288,7 +332,26 @@ const JOIN_ERRORS = Object.freeze({
  * @param {() => number} [deps.now]
  * @param {import('pino').Logger} [deps.logger]
  */
-export function createTournamentService({ repos, osuApi, now = Date.now, logger = defaultLogger }) {
+export function createTournamentService({
+  repos,
+  osuApi,
+  now = Date.now,
+  logger = defaultLogger,
+  randomToken = () => randomBytes(8).toString('hex'),
+}) {
+  /**
+   * Onay bekleyen iptaller (bellekte; bot yeniden başlarsa onay geçersiz olur ve komut tekrar
+   * çalıştırılır). Anahtar butonun customId'sindeki rastgele kimliktir; sebep ve turnuva burada
+   * tutulur, butona güvenilmez.
+   * @type {Map<string, { guildId: string, actorId: string, tournamentId: number, reason: string, expiresAt: number }>}
+   */
+  const pendingCancels = new Map();
+  const purgeExpired = () => {
+    for (const [token, pending] of pendingCancels) {
+      if (pending.expiresAt <= now()) pendingCancels.delete(token);
+    }
+  };
+
   /**
    * Oyuncunun osu! bilgileri 5 dk'dan eskiyse yeniler (profil önbelleğiyle aynı kural).
    * @param {import('../db/repositories/playerRepository.js').Player} player
@@ -440,6 +503,90 @@ export function createTournamentService({ repos, osuApi, now = Date.now, logger 
         tournament: repos.tournaments.findById(guildId, tournamentId),
         participantCount: repos.participants.count(guildId, tournamentId),
       };
+    },
+
+    /**
+     * İptal 1. adım: turnuvanın iptal edilebildiğini kontrol eder ve 5 dk geçerli, tek
+     * kullanımlık bir onay oluşturur. Veritabanında hiçbir şey değişmez.
+     * @param {{ guildId: string, actorId: string, tournamentId: number, reason: string }} input
+     * @returns {{ token: string, tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, reason: string, expiresAt: number }}
+     * @throws {UserError}
+     */
+    prepareCancel({ guildId, actorId, tournamentId, reason: rawReason }) {
+      const reason = validateCancelReason(rawReason);
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) {
+        throw new UserError(
+          'Bu turnuva bulunamadı.',
+          'Turnuvayı `/turnuva iptal` listesinden seç.',
+        );
+      }
+      if (!CANCELLABLE_STATUSES.includes(tournament.status)) throw ALREADY_FINISHED();
+
+      purgeExpired();
+      // Aynı kişinin aynı turnuva için önceki onayı geçersiz olur (yalnızca son sebep geçerli).
+      for (const [key, pending] of pendingCancels) {
+        if (pending.actorId === actorId && pending.tournamentId === tournamentId) {
+          pendingCancels.delete(key);
+        }
+      }
+      const token = randomToken();
+      const expiresAt = now() + CONFIRM_TIMEOUT_MS;
+      pendingCancels.set(token, { guildId, actorId, tournamentId, reason, expiresAt });
+      return {
+        token,
+        tournament,
+        participantCount: repos.participants.count(guildId, tournamentId),
+        reason,
+        expiresAt,
+      };
+    },
+
+    /**
+     * İptal 2. adım: onayı tüketir (ikinci basış işlem yapmaz) ve turnuvayı iptal eder.
+     * Onayı yalnızca onu oluşturan kişi, aynı sunucuda kullanabilir.
+     * @param {{ guildId: string, actorId: string, token: string }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number, reason: string }}
+     * @throws {UserError}
+     */
+    confirmCancel({ guildId, actorId, token }) {
+      const pending = pendingCancels.get(token);
+      if (!pending || pending.expiresAt <= now()) {
+        pendingCancels.delete(token);
+        throw CONFIRMATION_GONE();
+      }
+      if (pending.actorId !== actorId || pending.guildId !== guildId) {
+        throw new UserError(
+          'Bu onay sana ait değil.',
+          'İptal için `/turnuva iptal` komutunu kullan.',
+        );
+      }
+      pendingCancels.delete(token);
+
+      const result = repos.transactions.cancelTournament(guildId, {
+        tournamentId: pending.tournamentId,
+        actorId,
+        reason: pending.reason,
+        now: new Date(now()).toISOString(),
+      });
+      if (!result.ok) throw ALREADY_FINISHED();
+      return {
+        tournament: repos.tournaments.findById(guildId, pending.tournamentId),
+        participantCount: repos.participants.count(guildId, pending.tournamentId),
+        reason: pending.reason,
+      };
+    },
+
+    /**
+     * İptalden vazgeçilir: onay silinir. Başkasının onayına dokunulmaz.
+     * @param {{ actorId: string, token: string }} input
+     * @returns {boolean} false: onay yok, süresi dolmuş veya başkasına ait
+     */
+    discardCancel({ actorId, token }) {
+      const pending = pendingCancels.get(token);
+      if (!pending || pending.actorId !== actorId) return false;
+      pendingCancels.delete(token);
+      return pending.expiresAt > now();
     },
 
     /**
