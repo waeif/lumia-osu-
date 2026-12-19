@@ -1,5 +1,5 @@
 import { EmbedBuilder, escapeMarkdown } from 'discord.js';
-import { APP_NAME, COLORS, EMOJI } from './constants.js';
+import { APP_NAME, COLORS, EMOJI, TOURNAMENT_STATUS_BADGES } from './constants.js';
 
 /** Tasarım kuralları ve Discord sınırları. */
 export const LIMITS = Object.freeze({
@@ -237,5 +237,56 @@ export function profileEmbed(view) {
       { name: `${EMOJI.match} Galibiyet / Mağlubiyet`, value: record },
     ],
     thumbnail: view.avatarUrl,
+  });
+}
+
+/**
+ * Rank aralığı metni: "#1.000 – #50.000" ya da sınır yoksa "Sınır yok".
+ * @param {number | null} rankMin
+ * @param {number | null} rankMax
+ * @returns {string}
+ */
+export function formatRankRange(rankMin, rankMax) {
+  if (rankMin === null || rankMax === null) return 'Sınır yok';
+  return `${formatRank(rankMin)} – ${formatRank(rankMax)}`;
+}
+
+/**
+ * Turnuvanın özet alanları (satır içi, yan yana): durum, kontenjan, maç formatı, rank aralığı.
+ * Oluşturma onayı ve duyuru mesajı aynı alanları kullanır.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {number} participantCount
+ * @returns {{ name: string, value: string, inline: boolean }[]}
+ */
+export function tournamentFields(tournament, participantCount) {
+  return [
+    { name: 'Durum', value: TOURNAMENT_STATUS_BADGES[tournament.status], inline: true },
+    {
+      name: `${EMOJI.player} Kontenjan`,
+      value: `${participantCount} / ${tournament.maxParticipants}`,
+      inline: true,
+    },
+    { name: `${EMOJI.match} Maç formatı`, value: `BO${tournament.bestOf}`, inline: true },
+    {
+      name: '🌍 Rank aralığı',
+      value: formatRankRange(tournament.rankMin, tournament.rankMax),
+      inline: true,
+    },
+  ];
+}
+
+/**
+ * /turnuva olustur onayı (yalnızca organizatör görür). Ad ve açıklama Markdown'dan kaçışlanır.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ */
+export function tournamentCreatedEmbed(tournament) {
+  const lines = [`${EMOJI.tournament} **${escapeMarkdown(tournament.name)}**`];
+  if (tournament.description) lines.push('', escapeMarkdown(tournament.description));
+  return createEmbed({
+    color: COLORS.success,
+    title: `${EMOJI.success} Turnuva oluşturuldu`,
+    description: lines.join('\n'),
+    fields: tournamentFields(tournament, 0),
+    tournamentName: tournament.name,
   });
 }

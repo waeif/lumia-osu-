@@ -7,10 +7,13 @@ import {
   errorEmbed,
   infoEmbed,
   formatRank,
+  formatRankRange,
   LIMITS,
   osuProfileLink,
   profileEmbed,
   successEmbed,
+  tournamentCreatedEmbed,
+  tournamentFields,
   truncate,
   verificationEmbed,
   warningEmbed,
@@ -152,5 +155,49 @@ describe('profileEmbed', () => {
     const embed = profileEmbed({ ...VIEW, stale: true }).data;
     expect(embed.description).toContain('güncel olmayabilir');
     expect(embed.description).toContain(`<t:${Date.parse(VIEW.syncedAt) / 1000}:R>`);
+  });
+});
+
+describe('turnuva embed yardımcıları', () => {
+  const base = {
+    id: 1,
+    name: 'Kış Kupası',
+    description: null,
+    status: 'kayit_acik',
+    maxParticipants: 16,
+    bestOf: 3,
+    rankMin: null,
+    rankMax: null,
+  };
+
+  it('rank aralığını yazar, yoksa "Sınır yok"', () => {
+    expect(formatRankRange(1000, 50000)).toBe('#1.000 – #50.000');
+    expect(formatRankRange(null, null)).toBe('Sınır yok');
+  });
+
+  it('her durum için yazılı rozet gösterir', () => {
+    const expected = {
+      kayit_acik: '🟢 Kayıt açık',
+      kayit_kapali: '🟡 Kayıt kapalı',
+      devam_ediyor: '🔵 Devam ediyor',
+      tamamlandi: '⚪ Tamamlandı',
+      iptal: '🔴 İptal',
+    };
+    for (const [status, badge] of Object.entries(expected)) {
+      expect(tournamentFields({ ...base, status }, 0)[0].value).toBe(badge);
+    }
+  });
+
+  it('alanlar satır içi: durum, kontenjan, format, rank', () => {
+    const fields = tournamentFields(base, 5);
+    expect(fields.map((f) => f.value)).toEqual(['🟢 Kayıt açık', '5 / 16', 'BO3', 'Sınır yok']);
+    expect(fields.every((f) => f.inline)).toBe(true);
+  });
+
+  it('oluşturma embed’i başarı renginde, altbilgide turnuva adı, açıklama kaçışlı', () => {
+    const embed = tournamentCreatedEmbed({ ...base, description: '_eğik_' }).data;
+    expect(embed.color).toBe(COLORS.success);
+    expect(embed.footer.text).toBe('Lumia • Kış Kupası');
+    expect(embed.description).toContain('\\_eğik\\_');
   });
 });

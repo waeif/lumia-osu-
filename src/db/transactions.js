@@ -416,11 +416,37 @@ export function createTransactions(db, repos) {
     return { ok: true, previousRoleId };
   }
 
+  /**
+   * @param {string} guildId
+   * @param {import('./repositories/tournamentRepository.js').NewTournament} data
+   * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' }}
+   */
+  function createTournamentTx(guildId, data) {
+    const tournamentId = repos.tournaments.create(guildId, data);
+    if (tournamentId === null) return { ok: false, reason: 'ad_kullaniliyor' };
+    repos.audit.log({
+      guildId,
+      actorId: data.createdBy,
+      action: 'turnuva_olustur',
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: {
+        name: data.name,
+        maxParticipants: data.maxParticipants,
+        bestOf: data.bestOf ?? 1,
+        rankMin: data.rankMin ?? null,
+        rankMax: data.rankMax ?? null,
+      },
+    });
+    return { ok: true, tournamentId };
+  }
+
   const startTournament = db.transaction(startTournamentTx);
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
   const linkAccount = db.transaction(linkAccountTx);
   const unlinkAccount = db.transaction(unlinkAccountTx);
   const setOrganizerRole = db.transaction(setOrganizerRoleTx);
+  const createTournament = db.transaction(createTournamentTx);
 
   return {
     /**
@@ -473,6 +499,18 @@ export function createTransactions(db, repos) {
      */
     setOrganizerRole(input) {
       return setOrganizerRole.immediate(input);
+    },
+
+    /**
+     * Turnuvayı `kayit_acik` durumunda oluşturur ve denetim kaydı yazar.
+     * Girdi servis katmanında doğrulanmış olmalıdır.
+     * Başarısızlık nedeni: `ad_kullaniliyor` (sunucuda aynı adla aktif turnuva var).
+     * @param {string} guildId
+     * @param {import('./repositories/tournamentRepository.js').NewTournament} data
+     * @returns {{ ok: true, tournamentId: number } | { ok: false, reason: 'ad_kullaniliyor' }}
+     */
+    createTournament(guildId, data) {
+      return createTournament.immediate(guildId, data);
     },
   };
 }

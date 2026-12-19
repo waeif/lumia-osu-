@@ -14,6 +14,7 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {ReturnType<typeof import('../services/accountService.js').createAccountService>} account
  * @property {ReturnType<typeof import('../services/profileService.js').createProfileService>} profiles
  * @property {ReturnType<typeof import('../services/settingsService.js').createSettingsService>} settings
+ * @property {ReturnType<typeof import('../services/tournamentService.js').createTournamentService>} tournaments
  */
 
 /**
@@ -23,10 +24,17 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  */
 
 /**
+ * Modal işleyicisi. customId biçimi butonlarla aynı; işleyici `modals[eylem]` olarak bulunur.
+ * Modal açılırken yapılan yetki kontrolüne güvenilmez: işleyici yetkiyi yeniden kontrol eder.
+ * @typedef {(interaction: import('discord.js').ModalSubmitInteraction, ctx: CommandContext, id: string | null) => Promise<void>} ModalHandler
+ */
+
+/**
  * @typedef {object} Command
  * @property {import('discord.js').SlashCommandBuilder} data Komutun Discord tanımı
  * @property {(interaction: import('discord.js').ChatInputCommandInteraction, ctx: CommandContext) => Promise<void>} execute
  * @property {Record<string, ButtonHandler>} [buttons] Bu komutun mesajlarındaki butonlar
+ * @property {Record<string, ModalHandler>} [modals] Bu komutun açtığı modal formlar
  */
 
 /**
@@ -42,7 +50,7 @@ export async function loadCommands(dir = COMMANDS_DIR) {
 
   for (const file of files) {
     const module = await import(pathToFileURL(path.join(dir, file)).href);
-    const { data, execute, buttons } = module;
+    const { data, execute, buttons, modals } = module;
 
     if (typeof data?.name !== 'string' || typeof data.toJSON !== 'function') {
       throw new Error(`${file}: "data" (SlashCommandBuilder) dışa aktarılmalı.`);
@@ -50,18 +58,26 @@ export async function loadCommands(dir = COMMANDS_DIR) {
     if (typeof execute !== 'function') {
       throw new Error(`${file}: "execute" fonksiyonu dışa aktarılmalı.`);
     }
-    if (
-      buttons !== undefined &&
-      (typeof buttons !== 'object' ||
-        Object.values(buttons).some((handler) => typeof handler !== 'function'))
-    ) {
-      throw new Error(`${file}: "buttons" yalnızca fonksiyonlardan oluşan bir nesne olmalı.`);
+    for (const [key, handlers] of Object.entries({ buttons, modals })) {
+      if (
+        handlers !== undefined &&
+        (typeof handlers !== 'object' ||
+          handlers === null ||
+          Object.values(handlers).some((handler) => typeof handler !== 'function'))
+      ) {
+        throw new Error(`${file}: "${key}" yalnızca fonksiyonlardan oluşan bir nesne olmalı.`);
+      }
     }
     if (commands.has(data.name)) {
       throw new Error(`${file}: "/${data.name}" adlı komut zaten başka bir dosyada var.`);
     }
 
-    commands.set(data.name, buttons ? { data, execute, buttons } : { data, execute });
+    commands.set(data.name, {
+      data,
+      execute,
+      ...(buttons && { buttons }),
+      ...(modals && { modals }),
+    });
   }
 
   return commands;

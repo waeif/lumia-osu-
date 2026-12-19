@@ -6,7 +6,7 @@
 ## Görevler (TODO)
 
 - [x] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı
-- [ ] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
+- [x] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
 - [ ] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
 - [ ] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
 - [ ] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
