@@ -41,3 +41,16 @@ export const TOURNAMENT_STATUS_BADGES = Object.freeze({
   tamamlandi: '⚪ Tamamlandı',
   iptal: '🔴 İptal',
 });
+
+/**
+ * Maç durumlarının kullanıcıya görünen adı (anlam yalnızca simgeyle verilmez).
+ * @type {Readonly<Record<import('../db/repositories/matchRepository.js').MatchStatus, string>>}
+ */
+export const MATCH_STATUS_LABELS = Object.freeze({
+  bekliyor: 'Bekliyor',
+  bildirildi: 'Bildirildi',
+  itiraz: 'İtiraz',
+  onaylandi: 'Tamamlandı',
+  duzeltildi: 'Düzeltildi',
+  bay: 'Bay',
+});
