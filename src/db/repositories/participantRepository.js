@@ -93,6 +93,14 @@ export function createParticipantRepository(db) {
      ORDER BY t.created_at DESC, t.id DESC
      LIMIT 25`);
 
+  const selectUnstartedOfPlayer = db.prepare(`
+    SELECT t.guild_id AS guildId, t.id AS tournamentId
+      FROM tournament_participants p
+      JOIN tournaments t ON t.id = p.tournament_id
+     WHERE p.player_id = @playerId
+       AND t.status IN (SELECT value FROM json_each(@leavable))
+     ORDER BY t.id`);
+
   const selectOngoingCountOfPlayer = db.prepare(`
     SELECT COUNT(*) AS count
       FROM tournament_participants p
@@ -216,6 +224,17 @@ export function createParticipantRepository(db) {
      */
     countOngoingTournamentsOfPlayer(playerId) {
       return selectOngoingCountOfPlayer.get(playerId).count;
+    },
+
+    /**
+     * Oyuncunun TÜM sunuculardaki başlamamış (`kayit_acik`, `kayit_kapali`) turnuva kayıtları.
+     * Yalnızca hesap kaldırma işleminde, kayıtları silmek ve duyuruları güncellemek için kullanılır;
+     * sonuç kullanıcıya başka sunucunun bilgisi olarak gösterilmez.
+     * @param {number} playerId
+     * @returns {{ guildId: string, tournamentId: number }[]}
+     */
+    listUnstartedOfPlayer(playerId) {
+      return selectUnstartedOfPlayer.all({ playerId, leavable: JSON.stringify(LEAVABLE_STATUSES) });
     },
   };
 }

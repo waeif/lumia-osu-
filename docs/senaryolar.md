@@ -75,7 +75,9 @@
 1. `/hesap kaldir` → "Bu işlem osu! bağlantını kaldırır. ELO geçmişin silinmez." açıklaması.
 2. **✅ Onayla**.
 
-**Kural:** Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılamaz.
+**Kural:** Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılamaz. Başlamamış
+(`kayit_acik`, `kayit_kapali`) turnuvalardaki kayıtları silinir; onay mesajı kaç kayıt silineceğini
+önceden söyler ve ilgili duyurulardaki katılımcı sayısı güncellenir (Faz 5 kararı).
 
 ### P7 — Yeni kullanıcı
 - `/yardim` → rolüne göre kullanabileceği komutlar.

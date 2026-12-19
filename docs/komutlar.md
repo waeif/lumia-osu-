@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | `bagla` | `osu_kullanici` (metin, 2–32, zorunlu) — osu! kullanıcı adı veya ID | Doğrulama kodu üretir, ✅ Doğrula butonu verir | 🔒 | ✅ |
 | `dogrula` | — | Profildeki kodu osu! API'den kontrol eder, eşleşirse bağlar | 🔒 | ✅ |
-| `kaldir` | — | Onay butonuyla bağlantıyı kaldırır | 🔒 | — |
+| `kaldir` | — | Onay butonuyla bağlantıyı kaldırır; başlamamış turnuvalardaki kayıtlar silinir | 🔒 | — |
 
 ## /profil
 

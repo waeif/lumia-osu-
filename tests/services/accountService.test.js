@@ -261,13 +261,39 @@ describe('prepareUnlink / unlink', () => {
 
   it('bağlı hesabı kaldırır; sonra yeniden bağlanabilir', async () => {
     await link();
-    expect(service.prepareUnlink({ discordId: ME })).toEqual({ osuUsername: 'mrekk' });
-    expect(service.unlink({ discordId: ME })).toEqual({ osuUsername: 'mrekk' });
+    expect(service.prepareUnlink({ discordId: ME })).toEqual({
+      osuUsername: 'mrekk',
+      unstartedCount: 0,
+    });
+    expect(service.unlink({ discordId: ME })).toEqual({
+      osuUsername: 'mrekk',
+      leftTournaments: [],
+    });
     expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
 
     clock += VERIFY_COOLDOWN_MS;
     await link();
     expect(t.repos.players.findByDiscordId(ME).osuUserId).toBe(7562902);
+  });
+
+  it('başlamamış turnuva kayıtlarını önceden sayar, kaldırınca güncel sayılarla döndürür', async () => {
+    await link();
+    const player = t.repos.players.findByDiscordId(ME);
+    const guildId = '111111111111111111';
+    const tournamentId = t.repos.tournaments.create(guildId, {
+      name: 'Kupa',
+      maxParticipants: 4,
+      createdBy: OTHER,
+    });
+    const other = t.repos.players.getOrCreate(OTHER);
+    t.repos.participants.add(guildId, tournamentId, player.id, 1);
+    t.repos.participants.add(guildId, tournamentId, other.id, 2);
+
+    expect(service.prepareUnlink({ discordId: ME }).unstartedCount).toBe(1);
+    const { leftTournaments } = service.unlink({ discordId: ME });
+    expect(leftTournaments).toHaveLength(1);
+    expect(leftTournaments[0].tournament).toMatchObject({ id: tournamentId, guildId });
+    expect(leftTournaments[0].participantCount).toBe(1);
   });
 
   it('bağlı hesap yoksa /hesap bagla önerir', () => {

@@ -379,13 +379,18 @@ export function createTransactions(db, repos) {
 
   /**
    * @param {{ playerId: number }} input
-   * @returns {SimpleResult & { osuUsername?: string }}
+   * @returns {SimpleResult & { osuUsername?: string, removedFrom?: { guildId: string, tournamentId: number }[] }}
    */
   function unlinkAccountTx({ playerId }) {
     const player = repos.players.findById(playerId);
     if (!player || player.osuUserId === null) return { ok: false, reason: 'bagli_degil' };
     if (repos.participants.countOngoingTournamentsOfPlayer(playerId) > 0) {
       return { ok: false, reason: 'devam_eden_turnuva' };
+    }
+    // Başlamamış turnuvalardaki kayıtlar silinir: bağlı hesabı olmayan oyuncu turnuvada kalmaz.
+    const removedFrom = repos.participants.listUnstartedOfPlayer(playerId);
+    for (const { guildId, tournamentId } of removedFrom) {
+      repos.participants.remove(guildId, tournamentId, playerId);
     }
     repos.players.unlinkOsuAccount(playerId);
     repos.audit.log({
@@ -394,9 +399,13 @@ export function createTransactions(db, repos) {
       action: 'hesap_kaldir',
       targetType: 'player',
       targetId: playerId,
-      details: { osuUserId: player.osuUserId, osuUsername: player.osuUsername },
+      details: {
+        osuUserId: player.osuUserId,
+        osuUsername: player.osuUsername,
+        removedFromTournaments: removedFrom.map((r) => r.tournamentId),
+      },
     });
-    return { ok: true, osuUsername: player.osuUsername };
+    return { ok: true, osuUsername: player.osuUsername, removedFrom };
   }
 
   /**
@@ -482,10 +491,11 @@ export function createTransactions(db, repos) {
 
     /**
      * osu! bağlantısını kaldırır ve denetim kaydı yazar. ELO ve maç geçmişi korunur.
-     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz.
+     * Devam eden (`devam_ediyor`) bir turnuvada oyuncuysa kaldırılmaz. Başlamamış
+     * (`kayit_acik`, `kayit_kapali`) turnuvalardaki kayıtları silinir (`removedFrom`).
      * Başarısızlık nedenleri: `bagli_degil`, `devam_eden_turnuva`.
      * @param {{ playerId: number }} input
-     * @returns {SimpleResult & { osuUsername?: string }}
+     * @returns {SimpleResult & { osuUsername?: string, removedFrom?: { guildId: string, tournamentId: number }[] }}
      */
     unlinkAccount(input) {
       return unlinkAccount.immediate(input);
