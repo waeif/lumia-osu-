@@ -1,15 +1,14 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 19.12.2026 · **Faz:** 5 🔄 (13/13 görev ✅, kabul kriterleri Discord denemesini bekliyor) · Dal: `claude/zealous-gates-si08nz` · 544 test
+**Tarih:** 19.12.2026 · **Faz:** 6 🔄 (görev 1 ✅) · Faz 5 ✅ (Discord denemesi bekleniyor) · Dal: `claude/zealous-gates-si08nz` · 537 test
 
 ## Tamamlananlar
-- `lib/permissions.js` + `/ayarlar organizator-rolu`; `/turnuva olustur` (5 alanlı modal) + duyuru (`lib/announcements.js`)
-- `/turnuva katil`/⚔️, `ayril`/🚪, `katilimcilar` (ELO sıralı), `bilgi`, `kayit-kapat`, `iptal` (sebep zorunlu, 5 dk onay); otomatik tamamlama 7 alt komutta, Türkçe arama
-- `/turnuva baslat`: ▶️ onay → `services/bracket.js` (ELO seribaşı, BAY, standart yerleşim) → tek transaction, ilk tur duyurusu
-- Durum makinesi `lib/tournamentStatus.js`; repository kural dışı geçişi reddeder; tüm geçişler `audit_log`'da `{from,to}` (yeni: `turnuva_tamamla`)
+- Faz 5 tamam: `/turnuva` olustur/katil/ayril/katilimcilar/bilgi/kayit-kapat/baslat/iptal, ağaç (`services/bracket.js`), durum makinesi + denetim
+- **Plan değişti:** ana özellik RomAI mantığında kuyruk + osu! lobisi; Faz 6–10 yeniden yazıldı (YOL_HARITASI.md)
+- Faz 6 görev 1: organizatör rolü kaldırıldı (`/ayarlar` silindi); bağlı hesabı olan turnuva açar, açan kişi + "Sunucuyu Yönet" yönetir; kişi başı 1 bitmemiş turnuva
 
 ## Notlar
-- Faz 6'nın `services/bracket.js` maddeleri (tohumlama, BAY, yerleşim, boş maçlar, testler) Faz 5'te yapıldı, Faz 6'da işaretlenmeli · Discord denemesi bekleniyor (`npm run deploy-commands`)
+- osu! IRC için `bancho.js` (GPL-3.0) yerine `node:net` ile kendi istemcimiz (Faz 8) · öğrenci ayrı bot osu! hesabı açacak · `deploy-commands` eski `/ayarlar`'ı Discord'dan kaldırır
 
 ## Sıradaki adım
-- Discord denemesi → Faz 5 kabul kriterleri → PR · ardından Faz 6 (`/eslesmeler`, `/sonuc`)
+- Faz 6: `/eslesmeler`, `/sonuc bildir` + Onayla/İtiraz, `/sonuc duzelt`, şampiyon duyurusu → ardından Faz 7 (ELO + `/eslestir` kuyruğu)

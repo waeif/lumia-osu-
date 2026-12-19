@@ -24,6 +24,16 @@ beforeEach(() => {
     now: () => NOW,
     logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
   });
+  // Organizatör rolü yok: turnuvayı açan kişinin osu! hesabı bağlı olmalı.
+  const creator = t.repos.players.getOrCreate(ORGANIZER);
+  t.repos.players.linkOsuAccount(creator.id, {
+    osuUserId: 777001,
+    username: 'kurucu',
+    countryCode: 'TR',
+    rank: 1,
+    pp: 1,
+    avatarUrl: null,
+  });
 });
 afterEach(() => t.close());
 
@@ -297,6 +307,32 @@ describe('görev 13: kural dışı geçişler reddedilir', () => {
       );
       expect(error.what).toContain('en az 2 katılımcı');
       expect(status(id)).toBe('kayit_acik');
+    });
+
+    it('turnuvayı açmayan oyuncu hiçbir geçiş yapamaz; sunucu yöneticisi yapabilir', async () => {
+      const id = createWithPlayers(2);
+      const OTHER = '300000000000000002';
+      const before = auditCount();
+      await userError(() =>
+        service.closeRegistration({ guildId: GUILD_A, actorId: OTHER, tournamentId: id }),
+      );
+      await userError(() =>
+        service.prepareStart({ guildId: GUILD_A, actorId: OTHER, tournamentId: id }),
+      );
+      await userError(() => service.start({ guildId: GUILD_A, actorId: OTHER, tournamentId: id }));
+      await userError(() =>
+        service.prepareCancel({ guildId: GUILD_A, actorId: OTHER, tournamentId: id, reason: 'x' }),
+      );
+      expect(status(id)).toBe('kayit_acik');
+      expect(auditCount()).toBe(before);
+
+      service.closeRegistration({
+        guildId: GUILD_A,
+        actorId: OTHER,
+        isAdmin: true,
+        tournamentId: id,
+      });
+      expect(status(id)).toBe('kayit_kapali');
     });
 
     it('başka sunucunun turnuvasında hiçbir geçiş yapılamaz', async () => {

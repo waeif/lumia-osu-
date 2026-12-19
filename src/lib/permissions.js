@@ -1,12 +1,12 @@
 /**
  * Yetki kontrolleri (docs/yetki-matrisi.md). Her yönetim komutunun ve butonunun başında
- * SUNUCU TARAFINDA çağrılır; Discord'da komutu gizlemek (`setDefaultMemberPermissions`)
+ * SUNUCU TARAFINDA çağrılır (turnuva yönetimi servis katmanında, turnuva okunduktan sonra); Discord'da komutu gizlemek (`setDefaultMemberPermissions`)
  * yalnızca görünümdür ve yetki kontrolü sayılmaz.
  *
- * Roller etkileşim anındaki üye bilgisinden (`interaction.member`) okunur. Üye, botun önbelleğine
+ * İzinler etkileşim anındaki üye bilgisinden (`interaction.member`) okunur. Üye, botun önbelleğine
  * göre iki biçimde gelebilir; ikisi de desteklenir:
- * - GuildMember: `permissions` PermissionsBitField, `roles.cache` Collection
- * - API üyesi:   `permissions` sayısal metin, `roles` rol kimliği dizisi
+ * - GuildMember: `permissions` PermissionsBitField
+ * - API üyesi:   `permissions` sayısal metin
  */
 import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { UserError } from './errors.js';
@@ -27,17 +27,6 @@ function permissionsOf(member) {
 }
 
 /**
- * @param {AnyMember} member
- * @param {string} roleId
- * @returns {boolean}
- */
-function hasRole(member, roleId) {
-  const roles = member?.roles;
-  if (Array.isArray(roles)) return roles.includes(roleId);
-  return Boolean(roles?.cache?.has(roleId));
-}
-
-/**
  * Sunucu yöneticisi: Discord'da "Sunucuyu Yönet" (ManageGuild) iznine sahip üye.
  * Yönetici (Administrator) izni ManageGuild'i de kapsar.
  * @param {AnyMember} member
@@ -48,16 +37,38 @@ export function isGuildAdmin(member) {
 }
 
 /**
- * Organizatör: sunucu yöneticisi **veya** `guild_settings.organizer_role_id` rolüne sahip üye.
- * Rol ayarlanmamışsa yalnızca sunucu yöneticileri organizatördür.
- * @param {AnyMember} member
- * @param {{ organizerRoleId: string | null } | undefined} settings
+ * Turnuva yöneticisi (organizatör rolü yoktur): turnuvayı **açan kişi** veya sunucu yöneticisi.
+ * @param {{ createdBy: string }} tournament
+ * @param {{ id: string, isAdmin: boolean }} actor `isAdmin`: `isGuildAdmin(interaction.member)`
  * @returns {boolean}
  */
-export function isOrganizer(member, settings) {
-  if (isGuildAdmin(member)) return true;
-  const roleId = settings?.organizerRoleId;
-  return Boolean(roleId) && hasRole(member, roleId);
+export function isTournamentManager(tournament, actor) {
+  return actor.isAdmin || tournament.createdBy === actor.id;
+}
+
+/**
+ * @param {{ createdBy: string }} tournament
+ * @param {{ id: string, isAdmin: boolean }} actor
+ * @throws {UserError} Turnuvayı açan kişi veya sunucu yöneticisi değilse
+ */
+export function requireTournamentManager(tournament, actor) {
+  if (!isTournamentManager(tournament, actor)) {
+    throw new UserError(
+      `Bu turnuvayı yalnızca onu açan kişi (<@${tournament.createdBy}>) ve sunucu yöneticileri yönetebilir.`,
+      'Turnuvayla ilgili bir sorun varsa turnuvayı açan kişiye yaz.',
+    );
+  }
+}
+
+/**
+ * Etkileşimi yapan kişi: kimliği ve "Sunucuyu Yönet" izni (her çağrıda yeniden okunur).
+ * @param {{ guildId: string | null, member: AnyMember, user: { id: string } }} interaction
+ * @returns {{ id: string, isAdmin: boolean }}
+ * @throws {UserError} Sunucu dışında
+ */
+export function actorOf(interaction) {
+  requireGuild(interaction);
+  return { id: interaction.user.id, isAdmin: isGuildAdmin(interaction.member) };
 }
 
 /**
@@ -84,21 +95,6 @@ export function requireGuildAdmin(interaction) {
     throw new UserError(
       'Bu işlem için **Sunucuyu Yönet** iznin olmalı.',
       'Bir sunucu yöneticisinden bu ayarı yapmasını iste.',
-    );
-  }
-}
-
-/**
- * @param {{ guildId: string | null, member: AnyMember }} interaction
- * @param {{ organizerRoleId: string | null } | undefined} settings
- * @throws {UserError} Sunucu dışında veya organizatör değilse
- */
-export function requireOrganizer(interaction, settings) {
-  requireGuild(interaction);
-  if (!isOrganizer(interaction.member, settings)) {
-    throw new UserError(
-      'Bu işlemi yalnızca turnuva organizatörleri yapabilir.',
-      'Organizatör rolünü almak için bir sunucu yöneticisine başvur.',
     );
   }
 }

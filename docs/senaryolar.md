@@ -8,8 +8,8 @@
 |---|---|
 | **Oyuncu** | Sunucudaki herhangi bir üye. osu! hesabını bağlayınca turnuvalara katılabilir. |
 | **Maç oyuncusu** | Belirli bir maçın iki oyuncusundan biri (bağlama göre oluşan rol). |
-| **Organizatör** | Sunucuda `/ayarlar organizator-rolu` ile seçilen role sahip üye. Turnuvaları yönetir. |
-| **Sunucu yöneticisi** | Discord'da **Sunucuyu Yönet** (`ManageGuild`) iznine sahip üye. Ayarları yapar; organizatörün tüm yetkilerine de sahiptir. |
+| **Turnuva yöneticisi** | Turnuvayı açan kişi. osu! hesabı bağlı herkes turnuva açabilir (organizatör rolü yoktur); turnuvasını yalnızca o ve sunucu yöneticileri yönetir. |
+| **Sunucu yöneticisi** | Discord'da **Sunucuyu Yönet** (`ManageGuild`) iznine sahip üye. Ayarları yapar; her turnuvayı yönetebilir. |
 
 ---
 
@@ -17,11 +17,10 @@
 
 ### Y1 — Botu sunucuya kurma
 1. Botu sunucuya ekler.
-2. `/ayarlar organizator-rolu rol:@Turnuva Ekibi`
-3. `/ayarlar kayit-kanali kanal:#turnuvalar`
+2. (Faz 7) `/ayarlar eslestirme-kanali kanal:#ranked`
 
-**Sonuç:** Organizatörler belirlendi; turnuva duyuruları `#turnuvalar` kanalına gider.
-**Alternatif akış:** Organizatör rolü hiç seçilmezse yalnızca sunucu yöneticileri organizatör sayılır. Kayıt kanalı seçilmezse duyuru, komutun kullanıldığı kanala gönderilir.
+**Sonuç:** Bot hazır; organizatör rolü seçmek gerekmez — osu! hesabını bağlayan herkes `/eslestir` ile maç arayabilir ve turnuva açabilir.
+**Alternatif akış:** Turnuva duyurusu, komutun kullanıldığı kanala gönderilir.
 
 ---
 
@@ -61,8 +60,8 @@
 
 **Sonuç (onay):** Maç `onaylandi` olur, kazanan bir sonraki tura geçer, ELO güncellenir, eşleşme ağacı mesajı güncellenir.
 **Alternatif akışlar:**
-- Rakip de ters sonuç bildirirse → otomatik olarak **itiraz** durumuna geçer ve organizatöre bildirilir.
-- Rakip **İtiraz et** derse → maç `itiraz` olur; organizatör çözer (O3).
+- Rakip de ters sonuç bildirirse → otomatik olarak **itiraz** durumuna geçer ve turnuva yöneticisine bildirilir.
+- Rakip **İtiraz et** derse → maç `itiraz` olur; turnuva yöneticisi çözer (O3).
 - Skor geçersizse (BO7'de kazanan 4 almalı) → "Bu maç BO7: kazanan skoru 4, kaybeden skoru 0–3 olmalı."
 - Kazanan, maçın iki oyuncusundan biri değilse → reddedilir.
 
@@ -85,7 +84,7 @@
 
 ---
 
-## Organizatör
+## Turnuva Yöneticisi (turnuvayı açan kişi)
 
 ### O1 — Turnuva oluşturma (2 adım)
 1. `/turnuva olustur` → **modal form** açılır: Ad, Açıklama, Kontenjan, Maç formatı (BO), Rank aralığı (isteğe bağlı). Her alanda örnek yer tutucu metin.

@@ -76,6 +76,10 @@ export function createTournamentRepository(db) {
   const insert = db.prepare(`
     INSERT INTO tournaments (guild_id, name, description, max_participants, best_of, rank_min, rank_max, created_by)
     VALUES (@guildId, @name, @description, @maxParticipants, @bestOf, @rankMin, @rankMax, @createdBy)`);
+  const selectActiveCountByCreator = db.prepare(`
+    SELECT COUNT(*) AS n FROM tournaments
+     WHERE guild_id = ? AND created_by = ?
+       AND status IN ('kayit_acik', 'kayit_kapali', 'devam_ediyor')`);
   const selectById = db.prepare(
     `SELECT ${TOURNAMENT_COLUMNS} FROM tournaments WHERE guild_id = ? AND id = ?`,
   );
@@ -84,6 +88,7 @@ export function createTournamentRepository(db) {
       FROM tournaments
      WHERE guild_id = @guildId
        AND status IN (SELECT value FROM json_each(@statuses))
+       AND (@createdBy IS NULL OR created_by = @createdBy)
        AND lumia_fold(name) LIKE @pattern ESCAPE '\\'
      ORDER BY created_at DESC, id DESC
      LIMIT ${AUTOCOMPLETE_LIMIT}`);
@@ -141,17 +146,29 @@ export function createTournamentRepository(db) {
     },
 
     /**
+     * Kişinin bu sunucuda açtığı bitmemiş turnuva sayısı (kişi başı sınır için).
+     * @param {string} guildId
+     * @param {string} discordId
+     * @returns {number}
+     */
+    countActiveByCreator(guildId, discordId) {
+      return selectActiveCountByCreator.get(guildId, discordId).n;
+    },
+
+    /**
      * Otomatik tamamlama: ada göre arar (Türkçe harf ve büyük/küçük harf duyarsız: "kis" →
      * "Kış Kupası"), en yeni turnuvalar önce, en fazla 25 sonuç.
      * @param {string} guildId
      * @param {TournamentStatus | TournamentStatus[]} statuses
      * @param {string} [query] Kullanıcının yazdığı metin (boşsa hepsi)
+     * @param {string | null} [createdBy] Verilirse yalnızca bu kişinin açtığı turnuvalar
      * @returns {{ id: number, name: string, status: TournamentStatus }[]}
      */
-    listForAutocomplete(guildId, statuses, query = '') {
+    listForAutocomplete(guildId, statuses, query = '', createdBy = null) {
       return selectForAutocomplete.all({
         guildId,
         statuses: toJsonList(statuses),
+        createdBy,
         pattern: `%${escapeLike(foldForSearch(query.trim()))}%`,
       });
     },

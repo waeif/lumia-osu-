@@ -2,16 +2,17 @@ import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { describe, expect, it } from 'vitest';
 import { UserError } from '../../src/lib/errors.js';
 import {
+  actorOf,
   isGuildAdmin,
-  isOrganizer,
+  isTournamentManager,
   requireGuild,
   requireGuildAdmin,
-  requireOrganizer,
+  requireTournamentManager,
 } from '../../src/lib/permissions.js';
 
 const GUILD = '111111111111111111';
-const ORG_ROLE = '500000000000000001';
-const OTHER_ROLE = '500000000000000002';
+const CREATOR = '300000000000000001';
+const OTHER = '300000000000000002';
 
 /** GuildMember biçimi (önbellekteki üye). */
 function guildMember({ perms = [], roles = [] } = {}) {
@@ -47,36 +48,54 @@ describe('isGuildAdmin', () => {
   });
 });
 
-describe('isOrganizer', () => {
-  const settings = { organizerRoleId: ORG_ROLE };
+describe('isTournamentManager (organizatör rolü yok)', () => {
+  const tournament = { createdBy: CREATOR };
 
-  it.each([
-    ['GuildMember', guildMember],
-    ['API üyesi', apiMember],
-  ])('%s: organizatör rolüne sahipse true', (_name, make) => {
-    expect(isOrganizer(make({ roles: [ORG_ROLE] }), settings)).toBe(true);
-    expect(isOrganizer(make({ roles: [OTHER_ROLE] }), settings)).toBe(false);
+  it('turnuvayı açan kişi yönetir', () => {
+    expect(isTournamentManager(tournament, { id: CREATOR, isAdmin: false })).toBe(true);
   });
 
-  it('sunucu yöneticisi rol olmadan da organizatördür', () => {
+  it('sunucu yöneticisi her turnuvayı yönetir', () => {
+    expect(isTournamentManager(tournament, { id: OTHER, isAdmin: true })).toBe(true);
+  });
+
+  it('başka bir oyuncu yönetemez', () => {
+    expect(isTournamentManager(tournament, { id: OTHER, isAdmin: false })).toBe(false);
+  });
+
+  it('requireTournamentManager: ret mesajı açan kişiyi ve sonraki adımı söyler', () => {
+    let error;
+    try {
+      requireTournamentManager(tournament, { id: OTHER, isAdmin: false });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(UserError);
+    expect(error.what).toContain(`<@${CREATOR}>`);
+    expect(error.next).toBeTruthy();
+  });
+});
+
+describe('actorOf', () => {
+  it('kimliği ve "Sunucuyu Yönet" iznini her etkileşimde okur', () => {
     const admin = guildMember({ perms: [PermissionFlagsBits.ManageGuild] });
-    expect(isOrganizer(admin, settings)).toBe(true);
-    expect(isOrganizer(admin, undefined)).toBe(true);
+    expect(actorOf({ guildId: GUILD, member: admin, user: { id: OTHER } })).toEqual({
+      id: OTHER,
+      isAdmin: true,
+    });
+    expect(actorOf({ guildId: GUILD, member: apiMember(), user: { id: CREATOR } })).toEqual({
+      id: CREATOR,
+      isAdmin: false,
+    });
   });
 
-  it('rol ayarlanmamışsa yalnızca yöneticiler organizatördür', () => {
-    expect(isOrganizer(guildMember({ roles: [ORG_ROLE] }), undefined)).toBe(false);
-    expect(isOrganizer(guildMember({ roles: [ORG_ROLE] }), { organizerRoleId: null })).toBe(false);
-  });
-
-  it('üye yoksa false', () => {
-    expect(isOrganizer(null, settings)).toBe(false);
+  it('sunucu dışında reddeder', () => {
+    expect(() => actorOf({ guildId: null, member: null, user: { id: OTHER } })).toThrow(UserError);
   });
 });
 
 describe('require* yardımcıları', () => {
   const admin = guildMember({ perms: [PermissionFlagsBits.ManageGuild] });
-  const organizer = guildMember({ roles: [ORG_ROLE] });
   const player = guildMember();
 
   it('requireGuild: DM veya üyesiz etkileşimi reddeder', () => {
@@ -85,21 +104,9 @@ describe('require* yardımcıları', () => {
     expect(() => requireGuild({ guildId: GUILD, member: player })).not.toThrow();
   });
 
-  it('requireGuildAdmin: organizatör rolü yetmez, ManageGuild gerekir', () => {
+  it('requireGuildAdmin: ManageGuild gerekir', () => {
     expect(() => requireGuildAdmin({ guildId: GUILD, member: admin })).not.toThrow();
-    expect(() => requireGuildAdmin({ guildId: GUILD, member: organizer })).toThrow(
-      /Sunucuyu Yönet/,
-    );
-    expect(() => requireGuildAdmin({ guildId: GUILD, member: player })).toThrow(UserError);
-  });
-
-  it('requireOrganizer: rol veya yönetici kabul, diğerleri ret', () => {
-    const settings = { organizerRoleId: ORG_ROLE };
-    expect(() => requireOrganizer({ guildId: GUILD, member: admin }, settings)).not.toThrow();
-    expect(() => requireOrganizer({ guildId: GUILD, member: organizer }, settings)).not.toThrow();
-    expect(() => requireOrganizer({ guildId: GUILD, member: player }, settings)).toThrow(
-      /organizatör/,
-    );
+    expect(() => requireGuildAdmin({ guildId: GUILD, member: player })).toThrow(/Sunucuyu Yönet/);
   });
 
   it('hata mesajı bir sonraki adımı söyler', () => {

@@ -5,7 +5,7 @@
 
 ## Görevler (TODO)
 
-- [x] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı
+- [x] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı *(Faz 6'da kaldırıldı: organizatör rolü yok, turnuvayı açan kişi yönetir)*
 - [x] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
 - [x] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
 - [x] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet

@@ -456,14 +456,18 @@ describe('iptal (prepareCancel / confirmCancel / discardCancel)', () => {
   it('onay beklerken turnuva iptal edilirse ikinci iptal yapılmaz', () => {
     const id = tournament();
     const first = prepare(id);
+    // İkinci kişi bir sunucu yöneticisi (turnuvayı açan değil).
     const second = cancelService.prepareCancel({
       guildId: GUILD_A,
       actorId: '300000000000000002',
+      isAdmin: true,
       tournamentId: id,
       reason: 'başka',
     });
     confirm(first.token);
-    expect(() => confirm(second.token, { actorId: '300000000000000002' })).toThrow(/zaten bitti/);
+    expect(() => confirm(second.token, { actorId: '300000000000000002', isAdmin: true })).toThrow(
+      /zaten bitti/,
+    );
     expect(t.repos.tournaments.findById(GUILD_A, id).cancelReason).toBe('Yetersiz katılım');
   });
 
