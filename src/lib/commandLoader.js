@@ -35,6 +35,8 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {(interaction: import('discord.js').ChatInputCommandInteraction, ctx: CommandContext) => Promise<void>} execute
  * @property {Record<string, ButtonHandler>} [buttons] Bu komutun mesajlarındaki butonlar
  * @property {Record<string, ModalHandler>} [modals] Bu komutun açtığı modal formlar
+ * @property {(interaction: import('discord.js').AutocompleteInteraction, ctx: CommandContext) => Promise<{ name: string, value: string | number }[]> | { name: string, value: string | number }[]} [autocomplete]
+ *   Otomatik tamamlama önerileri (Discord'a yanıtı handleAutocomplete verir)
  */
 
 /**
@@ -50,7 +52,7 @@ export async function loadCommands(dir = COMMANDS_DIR) {
 
   for (const file of files) {
     const module = await import(pathToFileURL(path.join(dir, file)).href);
-    const { data, execute, buttons, modals } = module;
+    const { data, execute, buttons, modals, autocomplete } = module;
 
     if (typeof data?.name !== 'string' || typeof data.toJSON !== 'function') {
       throw new Error(`${file}: "data" (SlashCommandBuilder) dışa aktarılmalı.`);
@@ -68,6 +70,9 @@ export async function loadCommands(dir = COMMANDS_DIR) {
         throw new Error(`${file}: "${key}" yalnızca fonksiyonlardan oluşan bir nesne olmalı.`);
       }
     }
+    if (autocomplete !== undefined && typeof autocomplete !== 'function') {
+      throw new Error(`${file}: "autocomplete" bir fonksiyon olmalı.`);
+    }
     if (commands.has(data.name)) {
       throw new Error(`${file}: "/${data.name}" adlı komut zaten başka bir dosyada var.`);
     }
@@ -77,6 +82,7 @@ export async function loadCommands(dir = COMMANDS_DIR) {
       execute,
       ...(buttons && { buttons }),
       ...(modals && { modals }),
+      ...(autocomplete && { autocomplete }),
     });
   }
 

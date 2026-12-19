@@ -7,6 +7,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  escapeMarkdown,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
@@ -15,8 +16,10 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
-import { EMOJI } from '../lib/constants.js';
-import { infoEmbed, successEmbed, tournamentAnnouncementEmbed } from '../lib/embeds.js';
+import { EMOJI, TOURNAMENT_STATUS_BADGES } from '../lib/constants.js';
+import { UserError } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
+import { successEmbed, tournamentAnnouncementEmbed } from '../lib/embeds.js';
 import { requireOrganizer } from '../lib/permissions.js';
 import { TOURNAMENT_LIMITS } from '../services/tournamentService.js';
 
@@ -50,7 +53,29 @@ export const data = new SlashCommandBuilder()
     sub
       .setName('olustur')
       .setDescription('Yeni turnuva oluşturur ve kaydı açar (yalnızca organizatörler)'),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('katil')
+      .setDescription('Kaydı açık bir turnuvaya katılırsın (bağlı osu! hesabı gerekir)')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Katılacağın turnuva (yazmaya başla, listeden seç)')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      ),
   );
+
+/**
+ * Otomatik tamamlamada her alt komut hangi durumdaki turnuvaları önerir.
+ * Yalnızca bu sunucunun turnuvaları listelenir (sorgu guild_id ile sınırlı).
+ * @type {Readonly<Record<string, import('../db/repositories/tournamentRepository.js').TournamentStatus[]>>}
+ */
+const AUTOCOMPLETE_STATUSES = Object.freeze({
+  katil: ['kayit_acik'],
+});
 
 /**
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
@@ -60,32 +85,116 @@ export async function execute(interaction, ctx) {
   switch (interaction.options.getSubcommand()) {
     case 'olustur':
       return olustur(interaction, ctx);
+    case 'katil':
+      return katil(interaction, ctx, interaction.options.getInteger('turnuva', true));
     default:
       throw new Error(`Bilinmeyen alt komut: ${interaction.options.getSubcommand()}`);
   }
 }
 
 /**
- * Duyuru butonları. GEÇİCİ: katılma/ayrılma kuralları Faz 5 görev 4 ve 5'te yazılacak;
- * o zamana kadar basan kişi bilgilendirilir (bot asla sessiz kalmaz).
+ * Turnuva önerileri: "🟢 Kış Kupası" → turnuva kimliği. Kullanıcı ID ezberlemez.
+ * @param {import('discord.js').AutocompleteInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @returns {{ name: string, value: number }[]}
+ */
+export function autocomplete(interaction, ctx) {
+  const statuses = AUTOCOMPLETE_STATUSES[interaction.options.getSubcommand(false)];
+  const focused = interaction.options.getFocused(true);
+  if (!statuses || focused.name !== 'turnuva' || !interaction.guildId) return [];
+  return ctx.repos.tournaments
+    .listForAutocomplete(interaction.guildId, statuses, String(focused.value ?? ''))
+    .map((t) => ({ name: `${TOURNAMENT_STATUS_BADGES[t.status]} · ${t.name}`, value: t.id }));
+}
+
+/**
+ * Duyuru butonları: `turnuva:katil:<id>`. customId'deki kimlik yalnızca hangi turnuva olduğunu
+ * söyler; katılan kişi her zaman butona basan kişidir ve tüm kurallar yeniden kontrol edilir.
+ * Ayrıl butonu Faz 5 görev 5'te; o zamana kadar basan kişi bilgilendirilir (bot sessiz kalmaz).
  */
 export const buttons = {
-  katil: (interaction) => notReadyYet(interaction),
-  ayril: (interaction) => notReadyYet(interaction),
+  katil: (interaction, ctx, rawId) => katil(interaction, ctx, parseTournamentId(rawId)),
+  ayril: async () => leaveNotReadyYet(),
 };
 
-/** @param {import('discord.js').ButtonInteraction} interaction */
-async function notReadyYet(interaction) {
-  await interaction.reply({
+/**
+ * @param {string | null} rawId customId'den gelen değer (güvenilmez)
+ * @returns {number}
+ * @throws {UserError}
+ */
+export function parseTournamentId(rawId) {
+  if (!/^[1-9]\d{0,14}$/.test(rawId ?? '')) {
+    throw new UserError('Bu buton geçersiz.', 'Turnuvanın güncel duyurusunu kullan.');
+  }
+  return Number(rawId);
+}
+
+/** GEÇİCİ (görev 5'e kadar): UserError, merkezi işleyicide gizli hata mesajı olarak gösterilir. */
+function leaveNotReadyYet() {
+  throw new UserError(
+    'Ayrılma butonu henüz hazır değil.',
+    'Bir sonraki güncellemeyle açılacak; kaydın şimdilik geçerli.',
+  );
+}
+
+/**
+ * Katılma (komut ve buton ortak). Rank kontrolü osu! isteği gerektirebileceği için önce
+ * "Lumia düşünüyor…" gösterilir. Yanıt yalnızca katılana görünür; duyurudaki sayı güncellenir.
+ * @param {import('discord.js').ChatInputCommandInteraction | import('discord.js').ButtonInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function katil(interaction, ctx, tournamentId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const { tournament, participantCount } = await ctx.tournaments.join({
+    guildId: interaction.guildId,
+    discordId: interaction.user.id,
+    tournamentId,
+  });
+
+  await interaction.editReply({
     embeds: [
-      infoEmbed(
-        'Kayıt butonları henüz hazır değil',
-        'Katılma ve ayrılma bir sonraki güncellemeyle açılacak. Duyuru mesajı yerinde kalacak; o zaman buradan katılabilirsin.',
+      successEmbed(
+        'Turnuvaya katıldın',
+        [
+          `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** turnuvasına kaydın alındı.`,
+          `Kontenjan: **${participantCount} / ${tournament.maxParticipants}**`,
+          '',
+          'Turnuva başlayınca eşleşmeler bu kanalda duyurulacak.',
+        ].join('\n'),
+        { tournamentName: tournament.name },
       ),
     ],
-    flags: MessageFlags.Ephemeral,
     allowedMentions: NO_MENTIONS,
   });
+  await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Duyuru mesajını güncel katılımcı sayısı ve buton durumlarıyla yeniden çizer.
+ * Başarısız olursa (mesaj silinmiş, kanala erişim yok) katılım geçerli kalır; yalnızca günlüğe yazılır.
+ * @param {import('discord.js').RepliableInteraction} interaction
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {number} participantCount
+ */
+export async function refreshAnnouncement(interaction, tournament, participantCount) {
+  const { announcementChannelId: channelId, announcementMessageId: messageId } = tournament;
+  if (!channelId || !messageId) return;
+  const payload = buildAnnouncement(tournament, participantCount);
+  try {
+    // Butona duyurunun üstünden basıldıysa mesaj elimizde; yoksa kanaldan bulunur.
+    if (interaction.message?.id === messageId) {
+      await interaction.message.edit(payload);
+    } else {
+      const channel = await interaction.client.channels.fetch(channelId);
+      await channel.messages.edit(messageId, payload);
+    }
+  } catch (error) {
+    logger.warn(
+      { err: error, guildId: tournament.guildId, tournamentId: tournament.id },
+      'Turnuva duyurusu güncellenemedi',
+    );
+  }
 }
 
 /** Modallar: `turnuva:olustur` → formu doğrula ve turnuvayı oluştur. */
