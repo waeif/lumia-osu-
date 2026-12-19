@@ -10,6 +10,7 @@ import {
   formatRankRange,
   LIMITS,
   osuProfileLink,
+  participantListEmbed,
   profileEmbed,
   successEmbed,
   tournamentAnnouncementEmbed,
@@ -214,5 +215,74 @@ describe('turnuva embed yardımcıları', () => {
   it('açıklaması olmayan duyuru yalnızca organizatörü gösterir', () => {
     const embed = tournamentAnnouncementEmbed({ ...base, createdBy: '300000000000000001' }, 0).data;
     expect(embed.description).toBe('Organizatör: <@300000000000000001>');
+  });
+});
+
+describe('participantListEmbed', () => {
+  const tournament = { id: 1, name: 'Kış Kupası', status: 'kayit_acik', maxParticipants: 16 };
+  const page = (items, extra = {}) => ({
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: 10,
+    pageCount: 1,
+    ...extra,
+  });
+  const item = (osuUsername, elo, osuRankAtJoin, seed = null) => ({
+    osuUsername,
+    elo,
+    osuRankAtJoin,
+    seed,
+  });
+  // Yalnızca baştaki/sondaki satır sonu kırpılır; satır başı boşlukları hizalamanın parçasıdır.
+  const tableLines = (description) =>
+    description
+      .split('```')[1]
+      .replace(/^\n|\n$/g, '')
+      .split('\n');
+
+  it('kod bloğunda hizalı tablo: her satır aynı genişlikte', () => {
+    const embed = participantListEmbed(
+      tournament,
+      page([item('mrekk', 1450, 1), item('oyuncu_uzun_adi1', 1000, 2500), item('x', 980, null)]),
+    ).data;
+    const lines = tableLines(embed.description);
+    expect(lines[0]).toMatch(/#\s+Oyuncu\s+ELO\s+Rank/);
+    expect(new Set(lines.map((l) => l.length)).size).toBe(1);
+    expect(lines[1]).toMatch(/^ 1 {2}mrekk/);
+    expect(lines[2]).toContain('oyuncu_uzun_ad…'); // 15 karaktere kısaltılır
+    expect(lines[3].trim().endsWith('—')).toBe(true); // rank yok
+    expect(embed.color).toBe(COLORS.info);
+    expect(embed.footer.text).toBe('Lumia • Kış Kupası');
+  });
+
+  it('ters tırnak kod bloğunu kapatamaz', () => {
+    const { description } = participantListEmbed(tournament, page([item('a```b', 1000, 1)])).data;
+    expect(description.match(/```/g)).toHaveLength(2);
+  });
+
+  it('sıra numarası sayfaya göre devam eder; seribaşı varsa o gösterilir', () => {
+    const second = participantListEmbed(
+      tournament,
+      page([item('a', 1000, 1)], { page: 2, pageCount: 2, total: 11 }),
+    ).data.description;
+    expect(tableLines(second)[1]).toMatch(/^11 {2}a/);
+    expect(second).toContain("Sıra: sunucu ELO'su");
+
+    const seeded = participantListEmbed(
+      { ...tournament, status: 'devam_ediyor' },
+      page([item('a', 1000, 1, 3)]),
+    ).data.description;
+    expect(tableLines(seeded)[1]).toMatch(/^ 3 {2}a/);
+    expect(seeded).toContain('Sıra: seribaşı');
+  });
+
+  it('durum ve sayı yazıyla; boş listede bir sonraki adımı söyler', () => {
+    const { description } = participantListEmbed(tournament, page([])).data;
+    expect(description).toContain('🟢 Kayıt açık');
+    expect(description).toContain('0 / 16');
+    expect(description).toContain('/turnuva katil');
+    const closed = participantListEmbed({ ...tournament, status: 'iptal' }, page([])).data;
+    expect(closed.description).not.toContain('/turnuva katil');
   });
 });

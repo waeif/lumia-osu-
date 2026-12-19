@@ -268,3 +268,54 @@ describe('leave', () => {
     expect(t.repos.participants.isParticipant(GUILD_A, id, rival.id)).toBe(true);
   });
 });
+
+describe('listParticipants', () => {
+  async function fill(id, n) {
+    for (let i = 0; i < n; i++) {
+      await join(
+        id,
+        linkedPlayer(`3000000000000001${String(i).padStart(2, '0')}`, { osuUserId: 5000 + i })
+          .discordId,
+      );
+    }
+  }
+
+  it('sayfa başına 10; sayfa sayısını ve toplamı verir', async () => {
+    const id = tournament({ maxParticipants: 16 });
+    await fill(id, 12);
+    const first = service.listParticipants({ guildId: GUILD_A, tournamentId: id });
+    expect(first.page).toMatchObject({ page: 1, pageCount: 2, total: 12 });
+    expect(first.page.items).toHaveLength(10);
+    const second = service.listParticipants({ guildId: GUILD_A, tournamentId: id, page: 2 });
+    expect(second.page.items).toHaveLength(2);
+    expect(second.tournament.id).toBe(id);
+  });
+
+  it('geçersiz veya fazla sayfa güvenli sınıra çekilir', async () => {
+    const id = tournament({ maxParticipants: 16 });
+    await fill(id, 12);
+    const list = (page) =>
+      service.listParticipants({ guildId: GUILD_A, tournamentId: id, page }).page.page;
+    expect(list(99)).toBe(2);
+    expect(list(0)).toBe(1);
+    expect(list(-3)).toBe(1);
+    expect(list(1.5)).toBe(1);
+  });
+
+  it('katılımcısız turnuvada tek boş sayfa', () => {
+    const id = tournament();
+    expect(service.listParticipants({ guildId: GUILD_A, tournamentId: id }).page).toMatchObject({
+      page: 1,
+      pageCount: 1,
+      total: 0,
+      items: [],
+    });
+  });
+
+  it('başka sunucunun turnuvası bulunamaz', () => {
+    const other = tournament({ guildId: GUILD_B });
+    expect(() => service.listParticipants({ guildId: GUILD_A, tournamentId: other })).toThrow(
+      /bulunamadı/,
+    );
+  });
+});

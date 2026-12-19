@@ -295,3 +295,64 @@ export function tournamentAnnouncementEmbed(tournament, participantCount) {
     tournamentName: tournament.name,
   });
 }
+
+/** Katılımcı tablosunda osu! kullanıcı adının sütun genişliği (osu! adları en fazla 15 karakter). */
+const NAME_COLUMN = 15;
+
+/**
+ * Kod bloğuna girecek metni güvenli hâle getirir: ters tırnak bloğu kapatamasın, satır kaymasın.
+ * @param {string} text
+ * @returns {string}
+ */
+function codeSafe(text) {
+  return text.replace(/[`\r\n]/g, "'");
+}
+
+/**
+ * /turnuva katilimcilar sayfası: kod bloğunda hizalı tablo (sıra, osu! adı, ELO, rank).
+ * Bayrak emojileri sabit genişliği bozduğu için tabloda kullanılmaz.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {import('../db/pagination.js').Page<import('../db/repositories/participantRepository.js').ParticipantRow> & { pageCount: number }} page
+ */
+export function participantListEmbed(tournament, page) {
+  const summary = `${TOURNAMENT_STATUS_BADGES[tournament.status]} · ${EMOJI.player} ${page.total} / ${tournament.maxParticipants} oyuncu`;
+  const lines = [summary];
+
+  if (page.items.length === 0) {
+    lines.push('', 'Henüz katılımcı yok.');
+    if (tournament.status === 'kayit_acik') {
+      lines.push(
+        `Duyurudaki **${EMOJI.match} Katıl** butonuyla veya \`/turnuva katil\` ile katılabilirsin.`,
+      );
+    }
+  } else {
+    const offset = (page.page - 1) * page.pageSize;
+    /** Sütunlar: sıra (2) · osu! adı (15) · ELO (4) · rank (10); başlık ve satırlar aynı kuralla. */
+    const row = (no, name, elo, rank) =>
+      `${no.padStart(2)}  ${name.padEnd(NAME_COLUMN)}  ${elo.padStart(4)}  ${rank.padStart(10)}`;
+    const rows = page.items.map((item, i) =>
+      row(
+        String(item.seed ?? offset + i + 1),
+        truncate(codeSafe(item.osuUsername ?? '(hesap yok)'), NAME_COLUMN),
+        String(item.elo),
+        item.osuRankAtJoin === null ? '—' : formatRank(item.osuRankAtJoin),
+      ),
+    );
+    const seeded = page.items.some((item) => item.seed !== null);
+    lines.push(
+      `Sayfa **${page.page} / ${page.pageCount}** · Sıra: ${seeded ? 'seribaşı' : "sunucu ELO'su"}`,
+      '```',
+      row('#', 'Oyuncu', 'ELO', 'Rank'),
+      ...rows,
+      '```',
+      'Rank: katılırken alınan osu! global rank’ı',
+    );
+  }
+
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.player} Katılımcılar · ${escapeMarkdown(tournament.name)}`,
+    description: lines.join('\n'),
+    tournamentName: tournament.name,
+  });
+}
