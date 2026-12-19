@@ -67,6 +67,16 @@
  */
 
 /**
+ * @typedef {object} TransitionInput
+ * @property {number} tournamentId
+ * @property {import('./repositories/tournamentRepository.js').TournamentStatus} from
+ * @property {import('./repositories/tournamentRepository.js').TournamentStatus} to
+ * @property {string} actorId İşlemi yapan organizatör
+ * @property {string} action Denetim kaydı eylemi (ör. "turnuva_kayit_kapat")
+ * @property {Record<string, unknown>} [details] Denetim kaydına eklenecek ek bilgi
+ */
+
+/**
  * Ağaç yapısını denetler: turlar 1..R, r. turda 2^(R−r) maç, sıralar 1..n, bay maçında tek oyuncu.
  * @param {BracketMatch[]} matches
  * @throws {Error}
@@ -455,7 +465,28 @@ export function createTransactions(db, repos) {
   const linkAccount = db.transaction(linkAccountTx);
   const unlinkAccount = db.transaction(unlinkAccountTx);
   const setOrganizerRole = db.transaction(setOrganizerRoleTx);
+  /**
+   * @param {string} guildId
+   * @param {TransitionInput} input
+   * @returns {{ ok: true } | { ok: false, reason: 'durum_degisti' }}
+   */
+  function transitionTournamentTx(guildId, { tournamentId, from, to, actorId, action, details }) {
+    if (!repos.tournaments.transitionStatus(guildId, tournamentId, from, to)) {
+      return { ok: false, reason: 'durum_degisti' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action,
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: { from, to, ...details },
+    });
+    return { ok: true };
+  }
+
   const createTournament = db.transaction(createTournamentTx);
+  const transitionTournament = db.transaction(transitionTournamentTx);
 
   return {
     /**
@@ -521,6 +552,19 @@ export function createTransactions(db, repos) {
      */
     createTournament(guildId, data) {
       return createTournament.immediate(guildId, data);
+    },
+
+    /**
+     * Turnuvanın durumunu değiştirir ve denetim kaydı yazar. Durum yalnızca hâlâ `from` ise
+     * değişir (aynı anda iki istek gelirse yalnızca biri başarılı olur). Geçişin kurallara uygun
+     * olduğu (`canTransition`) servis katmanında kontrol edilir.
+     * Başarısızlık nedeni: `durum_degisti` (turnuva yok veya durumu artık `from` değil).
+     * @param {string} guildId
+     * @param {TransitionInput} input
+     * @returns {{ ok: true } | { ok: false, reason: 'durum_degisti' }}
+     */
+    transitionTournament(guildId, input) {
+      return transitionTournament.immediate(guildId, input);
     },
   };
 }

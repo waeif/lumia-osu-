@@ -230,6 +230,33 @@ export function isRankAllowed(rank, { rankMin, rankMax }) {
   return Number.isInteger(rank) && rank >= rankMin && rank <= rankMax;
 }
 
+/**
+ * Kayıt kapatılamadığında güncel duruma göre açıklama.
+ * @param {TournamentStatus | undefined} status
+ * @returns {UserError}
+ */
+function cannotCloseError(status) {
+  switch (status) {
+    case 'kayit_kapali':
+      return new UserError(
+        'Bu turnuvanın kaydı zaten kapalı.',
+        'Turnuvayı başlatmak için `/turnuva baslat` kullan.',
+      );
+    case 'devam_ediyor':
+      return new UserError(
+        'Bu turnuva zaten başladı; kayıt otomatik olarak kapandı.',
+        'Turnuvanın durumunu `/turnuva bilgi` ile görebilirsin.',
+      );
+    case undefined:
+      return new UserError('Bu turnuva bulunamadı.', 'Turnuvayı listeden seç.');
+    default:
+      return new UserError(
+        'Bu turnuva bitti veya iptal edildi; kaydı kapatılamaz.',
+        'Yeni bir turnuva için `/turnuva olustur` kullan.',
+      );
+  }
+}
+
 /** Oyuncu kendi isteğiyle yalnızca kayıt açıkken ayrılabilir. */
 export const LEAVE_STATUSES = Object.freeze(['kayit_acik']);
 
@@ -372,6 +399,43 @@ export function createTournamentService({ repos, osuApi, now = Date.now, logger 
       );
       if (result !== 'eklendi') throw JOIN_ERRORS[result]();
 
+      return {
+        tournament: repos.tournaments.findById(guildId, tournamentId),
+        participantCount: repos.participants.count(guildId, tournamentId),
+      };
+    },
+
+    /**
+     * Kaydı kapatır: `kayit_acik → kayit_kapali` + denetim kaydı. Sonrasında kimse katılamaz
+     * veya ayrılamaz; turnuva `/turnuva baslat` ile başlatılabilir. Yetki (organizatör) komut
+     * katmanında kontrol edilir.
+     * @param {{ guildId: string, actorId: string, tournamentId: number }} input
+     * @returns {{ tournament: import('../db/repositories/tournamentRepository.js').Tournament, participantCount: number }}
+     * @throws {UserError}
+     */
+    closeRegistration({ guildId, actorId, tournamentId }) {
+      const tournament = repos.tournaments.findById(guildId, tournamentId);
+      if (!tournament) {
+        throw new UserError(
+          'Bu turnuva bulunamadı.',
+          'Turnuvayı `/turnuva kayit-kapat` listesinden seç.',
+        );
+      }
+      const participantCount = repos.participants.count(guildId, tournamentId);
+      const result = canTransition(tournament.status, 'kayit_kapali')
+        ? repos.transactions.transitionTournament(guildId, {
+            tournamentId,
+            from: 'kayit_acik',
+            to: 'kayit_kapali',
+            actorId,
+            action: 'turnuva_kayit_kapat',
+            details: { participantCount },
+          })
+        : { ok: false };
+      if (!result.ok) {
+        // Güncel durumu oku: başka bir organizatör az önce değiştirmiş olabilir.
+        throw cannotCloseError(repos.tournaments.findById(guildId, tournamentId)?.status);
+      }
       return {
         tournament: repos.tournaments.findById(guildId, tournamentId),
         participantCount: repos.participants.count(guildId, tournamentId),

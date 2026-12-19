@@ -97,6 +97,19 @@ export const data = new SlashCommandBuilder()
   )
   .addSubcommand((sub) =>
     sub
+      .setName('kayit-kapat')
+      .setDescription('Turnuvanın kaydını kapatır; artık katılım olmaz (yalnızca organizatörler)')
+      .addIntegerOption((option) =>
+        option
+          .setName('turnuva')
+          .setDescription('Kaydını kapatacağın turnuva (yalnızca kaydı açık olanlar)')
+          .setRequired(true)
+          .setMinValue(1)
+          .setAutocomplete(true),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
       .setName('bilgi')
       .setDescription('Turnuvanın durumunu, kontenjanını ve kurallarını gösterir')
       .addIntegerOption((option) =>
@@ -116,6 +129,7 @@ export const data = new SlashCommandBuilder()
  */
 const AUTOCOMPLETE_STATUSES = Object.freeze({
   katil: ['kayit_acik'],
+  'kayit-kapat': ['kayit_acik'],
   katilimcilar: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
   bilgi: ['kayit_acik', 'kayit_kapali', 'devam_ediyor', 'tamamlandi', 'iptal'],
 });
@@ -132,6 +146,8 @@ export async function execute(interaction, ctx) {
       return katil(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'ayril':
       return ayril(interaction, ctx, interaction.options.getInteger('turnuva', true));
+    case 'kayit-kapat':
+      return kayitKapat(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'bilgi':
       return bilgi(interaction, ctx, interaction.options.getInteger('turnuva', true));
     case 'katilimcilar':
@@ -247,6 +263,43 @@ async function katil(interaction, ctx, tournamentId) {
         { tournamentName: tournament.name },
       ),
     ],
+    allowedMentions: NO_MENTIONS,
+  });
+  await refreshAnnouncement(interaction, tournament, participantCount);
+}
+
+/**
+ * Kaydı kapatır. Organizatör yetkisi her çağrıda sunucu tarafında kontrol edilir. Onay sorulmaz
+ * (docs/komutlar.md); organizatör gizli bir onay mesajı alır, kanaldaki duyuruda Katıl ve Ayrıl
+ * devre dışı kalır ve durum 🟡 Kayıt kapalı olur.
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ * @param {number} tournamentId
+ */
+async function kayitKapat(interaction, ctx, tournamentId) {
+  requireOrganizer(interaction, ctx.repos.guildSettings.get(interaction.guildId));
+  const { tournament, participantCount } = ctx.tournaments.closeRegistration({
+    guildId: interaction.guildId,
+    actorId: interaction.user.id,
+    tournamentId,
+  });
+
+  await interaction.reply({
+    embeds: [
+      successEmbed(
+        'Kayıt kapatıldı',
+        [
+          `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** artık yeni katılım almıyor.`,
+          `Katılımcı: **${participantCount} / ${tournament.maxParticipants}**`,
+          '',
+          participantCount >= 2
+            ? 'Hazır olduğunda turnuvayı `/turnuva baslat` ile başlatabilirsin.'
+            : `${EMOJI.warning} Başlatmak için en az 2 katılımcı gerekir; gerekirse turnuvayı \`/turnuva iptal\` ile iptal edebilirsin.`,
+        ].join('\n'),
+        { tournamentName: tournament.name },
+      ),
+    ],
+    flags: MessageFlags.Ephemeral,
     allowedMentions: NO_MENTIONS,
   });
   await refreshAnnouncement(interaction, tournament, participantCount);

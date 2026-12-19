@@ -337,3 +337,46 @@ describe('getInfo', () => {
     expect(() => service.getInfo({ guildId: GUILD_A, tournamentId: 999 })).toThrow(/bulunamadı/);
   });
 });
+
+describe('closeRegistration', () => {
+  const close = (tournamentId, guildId = GUILD_A) =>
+    service.closeRegistration({ guildId, actorId: ORGANIZER, tournamentId });
+  const auditActions = () =>
+    t.db
+      .prepare('SELECT action FROM audit_log')
+      .all()
+      .map((r) => r.action);
+
+  it('kaydı kapatır, denetim kaydı yazar; sonra katılma ve ayrılma reddedilir', async () => {
+    const id = tournament();
+    linkedPlayer(ME);
+    await join(id);
+    const result = close(id);
+
+    expect(result.tournament.status).toBe('kayit_kapali');
+    expect(result.participantCount).toBe(1);
+    expect(auditActions()).toEqual(['turnuva_kayit_kapat']);
+    expect(() => service.leave({ guildId: GUILD_A, discordId: ME, tournamentId: id })).toThrow(
+      /Kayıt kapandığı/,
+    );
+    linkedPlayer('300000000000000060', { osuUserId: 6000 });
+    await expect(join(id, '300000000000000060')).rejects.toThrow(/kaydı açık değil/);
+  });
+
+  it.each([
+    ['kayit_kapali', /zaten kapalı/],
+    ['devam_ediyor', /zaten başladı/],
+    ['iptal', /bitti veya iptal/],
+  ])('%s durumunda kapatılamaz; denetim kaydı eklenmez', (status, message) => {
+    const id = tournament();
+    t.repos.tournaments.transitionStatus(GUILD_A, id, 'kayit_acik', status);
+    expect(() => close(id)).toThrow(message);
+    expect(auditActions()).toEqual([]);
+  });
+
+  it('başka sunucunun turnuvası kapatılamaz', () => {
+    const other = tournament({ guildId: GUILD_B });
+    expect(() => close(other)).toThrow(/bulunamadı/);
+    expect(t.repos.tournaments.findById(GUILD_B, other).status).toBe('kayit_acik');
+  });
+});
