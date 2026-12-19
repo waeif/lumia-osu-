@@ -1,15 +1,16 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 4 (osu! API ve hesap bağlama) ✅ · Dal: `claude/fervent-wright-s37wri`
+**Tarih:** 19.12.2026 · **Faz:** 5 (turnuva modülü) 🔄 · Dal: `claude/zealous-gates-si08nz`
 
-## Tamamlananlar (Faz 4)
-- `services/osuApi.js` (token, 5 sn zaman aşımı, 429/404/5xx, 5 dk önbellek), `osuErrors.js`, `accountService.js`, `profileService.js`
-- `/hesap bagla`, `/hesap dogrula` + ✅ Doğrula, `/hesap kaldir` (5 dk onay), `/profil`; `interactions/buttonHandler.js`
-- 252 test; öğrenci gerçek osu! API + Discord ile 3 kabul kriterini doğruladı (Konum alanı çalışıyor)
+## Tamamlananlar (Faz 5)
+- `lib/permissions.js`: `isGuildAdmin`, `isOrganizer`, `requireGuild/GuildAdmin/Organizer` (GuildMember + API üyesi)
+- `/ayarlar organizator-rolu <rol>`: yalnızca Sunucuyu Yönet; @everyone ve bot rolü reddedilir; kayıt + `audit_log` tek transaction
+- 280 test geçiyor; öğrencinin gerçek Discord sunucusunda denemesi bekleniyor
 
 ## Notlar
-- Kodu güncelledikten sonra botu Ctrl+C ile kapatıp yeniden başlat (eski kopya "komut artık kullanılmıyor" der)
-- Kaydı açık turnuvaya kayıtlı oyuncu hesabını kaldırabilir; kaydın ne olacağına Faz 5'te karar ver
+- Yeni komut: `npm run deploy-commands`, sonra botu yeniden başlat
+- `/ayarlar kayit-kanali` docs'ta var ama faz-5 görevlerinde yok; ihtiyaç olursa ayrı görev
+- Görev 2 öncesi kararlar: modal 3 alan mı 5 alan mı, iptal sebebi zorunlu mu, hesap kaldırınca açık kayıtlar ne olacak
 
 ## Sıradaki adım
-- Faz 4 PR'ı → `main`; sonra Faz 5 — turnuva modülü (`yol-haritasi/faz-5.md`)
+- Görev 2: `/turnuva olustur` (modal yönlendirmesi + `tournamentService`)

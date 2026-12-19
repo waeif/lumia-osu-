@@ -59,6 +59,14 @@
  */
 
 /**
+ * @typedef {object} SetOrganizerRoleInput
+ * @property {string} guildId
+ * @property {string} roleId
+ * @property {string} actorId Ayarı değiştiren sunucu yöneticisi
+ * @property {string} [now]
+ */
+
+/**
  * Ağaç yapısını denetler: turlar 1..R, r. turda 2^(R−r) maç, sıralar 1..n, bay maçında tek oyuncu.
  * @param {BracketMatch[]} matches
  * @throws {Error}
@@ -391,10 +399,28 @@ export function createTransactions(db, repos) {
     return { ok: true, osuUsername: player.osuUsername };
   }
 
+  /**
+   * @param {SetOrganizerRoleInput} input
+   * @returns {{ ok: true, previousRoleId: string | null }}
+   */
+  function setOrganizerRoleTx({ guildId, roleId, actorId, now }) {
+    const previousRoleId = repos.guildSettings.get(guildId)?.organizerRoleId ?? null;
+    repos.guildSettings.setOrganizerRole(guildId, roleId, actorId, now);
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'ayar_organizator_rolu',
+      targetType: 'guild_settings',
+      details: { roleId, previousRoleId },
+    });
+    return { ok: true, previousRoleId };
+  }
+
   const startTournament = db.transaction(startTournamentTx);
   const confirmMatchResult = db.transaction(confirmMatchResultTx);
   const linkAccount = db.transaction(linkAccountTx);
   const unlinkAccount = db.transaction(unlinkAccountTx);
+  const setOrganizerRole = db.transaction(setOrganizerRoleTx);
 
   return {
     /**
@@ -437,6 +463,16 @@ export function createTransactions(db, repos) {
      */
     unlinkAccount(input) {
       return unlinkAccount.immediate(input);
+    },
+
+    /**
+     * Sunucunun organizatör rolünü kaydeder ve denetim kaydı yazar (önceki rol de saklanır).
+     * Rolün geçerliliği (ör. @everyone olmaması) servis katmanında kontrol edilir.
+     * @param {SetOrganizerRoleInput} input
+     * @returns {{ ok: true, previousRoleId: string | null }}
+     */
+    setOrganizerRole(input) {
+      return setOrganizerRole.immediate(input);
     },
   };
 }

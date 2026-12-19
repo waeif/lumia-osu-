@@ -13,6 +13,7 @@ import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
+import { createSettingsService } from './services/settingsService.js';
 
 let config;
 try {
@@ -53,6 +54,7 @@ const commandContext = Object.freeze({
   osuApi,
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
+  settings: createSettingsService({ repos: database.repos }),
 });
 
 const commands = await loadCommands();

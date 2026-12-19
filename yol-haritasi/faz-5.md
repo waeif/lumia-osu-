@@ -1,11 +1,11 @@
-# Faz 5 — Turnuva Modülü ⬜
+# Faz 5 — Turnuva Modülü 🔄
 
 **Hedef:** Organizatörün turnuva oluşturup kayıt alabildiği, oyuncuların katılıp ayrılabildiği ve turnuvanın başlatılabildiği modül.
 **Ön koşullar:** Faz 4.
 
 ## Görevler (TODO)
 
-- [ ] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı
+- [x] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı
 - [ ] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
 - [ ] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
 - [ ] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
