@@ -516,6 +516,85 @@ describe('/turnuva katilimcilar', () => {
   });
 });
 
+describe('/turnuva kayit-kapat', () => {
+  let tournamentId;
+  beforeEach(async () => {
+    await submit(); // duyurusu CHANNEL/MESSAGE olan "Kış Kupası"
+    tournamentId = t.db.prepare('SELECT id FROM tournaments').get().id;
+  });
+
+  function closeInteraction(memberValue = organizer()) {
+    const interaction = fakeInteraction({ memberValue });
+    interaction.options = { getSubcommand: () => 'kayit-kapat', getInteger: () => tournamentId };
+    const channel = { messages: { edit: vi.fn(async () => {}) } };
+    interaction.client = { channels: { fetch: vi.fn(async () => channel) } };
+    interaction.channelMock = channel;
+    return interaction;
+  }
+
+  it('organizatör kapatır: gizli onay, duyuruda 🟡 rozet ve devre dışı butonlar', async () => {
+    const interaction = closeInteraction();
+    await runCommand(interaction);
+
+    const reply = lastReply(interaction);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.embeds[0].data.color).toBe(COLORS.success);
+    expect(reply.embeds[0].data.description).toContain('en az 2 katılımcı'); // 0 katılımcı
+    expect(t.repos.tournaments.findById(GUILD_A, tournamentId).status).toBe('kayit_kapali');
+
+    const [messageId, payload] = interaction.channelMock.messages.edit.mock.calls[0];
+    expect(messageId).toBe(MESSAGE);
+    expect(payload.embeds[0].data.fields[0].value).toBe('🟡 Kayıt kapalı');
+    const [join, leave] = payload.components[0].toJSON().components;
+    expect(join).toMatchObject({ disabled: true, label: 'Katıl' });
+    expect(leave.disabled).toBe(true);
+  });
+
+  it('2+ katılımcı varsa başlatmayı önerir', async () => {
+    for (const id of ['300000000000000081', '300000000000000082']) {
+      t.repos.participants.add(GUILD_A, tournamentId, t.repos.players.getOrCreate(id).id, 1);
+    }
+    const interaction = closeInteraction();
+    await runCommand(interaction);
+    expect(lastReply(interaction).embeds[0].data.description).toContain('/turnuva baslat');
+  });
+
+  it('yetkisiz kullanıcı kapatamaz; durum ve duyuru değişmez', async () => {
+    const interaction = closeInteraction(player());
+    await runCommand(interaction);
+    expect(lastReply(interaction).embeds[0].data.color).toBe(COLORS.error);
+    expect(t.repos.tournaments.findById(GUILD_A, tournamentId).status).toBe('kayit_acik');
+    expect(interaction.channelMock.messages.edit).not.toHaveBeenCalled();
+  });
+
+  it('ikinci kez kapatma ne yapılacağını söyler', async () => {
+    await runCommand(closeInteraction());
+    const again = closeInteraction();
+    await runCommand(again);
+    expect(lastReply(again).embeds[0].data.description).toContain('zaten kapalı');
+  });
+
+  it('öneri listesinde yalnızca kaydı açık turnuvalar', () => {
+    const closed = t.repos.tournaments.create(GUILD_A, {
+      name: 'Kapalı',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    t.repos.tournaments.transitionStatus(GUILD_A, closed, 'kayit_acik', 'kayit_kapali');
+    const choices = autocomplete(
+      {
+        guildId: GUILD_A,
+        options: {
+          getSubcommand: () => 'kayit-kapat',
+          getFocused: () => ({ name: 'turnuva', value: '' }),
+        },
+      },
+      ctx,
+    );
+    expect(choices).toEqual([{ name: '🟢 Kayıt açık · Kış Kupası', value: tournamentId }]);
+  });
+});
+
 describe('/turnuva bilgi', () => {
   let tournamentId;
   beforeEach(() => {

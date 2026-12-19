@@ -12,7 +12,7 @@
 - [x] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
 - [x] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
 - [x] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
-- [ ] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
+- [x] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
 - [ ] `/turnuva baslat`: en az 2 katılımcı kontrolü → Faz 6'daki eşleşme üretimini çağırır, durum `devam_ediyor`
 - [ ] `/turnuva iptal`: onay butonu ile, sebep zorunlu
 - [ ] Turnuva adı için otomatik tamamlama (autocomplete) — yalnızca o sunucunun turnuvaları
