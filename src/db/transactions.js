@@ -485,7 +485,29 @@ export function createTransactions(db, repos) {
     return { ok: true };
   }
 
+  /**
+   * @param {string} guildId
+   * @param {{ tournamentId: number, actorId: string, reason: string, now?: string }} input
+   * @returns {{ ok: true, from: string } | { ok: false, reason: 'iptal_edilemez' }}
+   */
+  function cancelTournamentTx(guildId, { tournamentId, actorId, reason, now }) {
+    const before = repos.tournaments.findById(guildId, tournamentId);
+    if (!before || !repos.tournaments.cancel(guildId, tournamentId, reason, now)) {
+      return { ok: false, reason: 'iptal_edilemez' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'turnuva_iptal',
+      targetType: 'tournament',
+      targetId: tournamentId,
+      details: { from: before.status, to: 'iptal', reason },
+    });
+    return { ok: true, from: before.status };
+  }
+
   const createTournament = db.transaction(createTournamentTx);
+  const cancelTournament = db.transaction(cancelTournamentTx);
   const transitionTournament = db.transaction(transitionTournamentTx);
 
   return {
@@ -565,6 +587,18 @@ export function createTransactions(db, repos) {
      */
     transitionTournament(guildId, input) {
       return transitionTournament.immediate(guildId, input);
+    },
+
+    /**
+     * Bitmemiş turnuvayı iptal eder (sebep saklanır) ve denetim kaydı yazar. Katılımcı kayıtları,
+     * oynanmış maçlar ve ELO değişiklikleri korunur.
+     * Başarısızlık nedeni: `iptal_edilemez` (turnuva yok, zaten bitmiş veya iptal edilmiş).
+     * @param {string} guildId
+     * @param {{ tournamentId: number, actorId: string, reason: string, now?: string }} input
+     * @returns {{ ok: true, from: string } | { ok: false, reason: 'iptal_edilemez' }}
+     */
+    cancelTournament(guildId, input) {
+      return cancelTournament.immediate(guildId, input);
     },
   };
 }

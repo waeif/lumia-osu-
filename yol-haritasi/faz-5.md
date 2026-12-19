@@ -14,7 +14,7 @@
 - [x] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
 - [x] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
 - [ ] `/turnuva baslat`: en az 2 katılımcı kontrolü → Faz 6'daki eşleşme üretimini çağırır, durum `devam_ediyor`
-- [ ] `/turnuva iptal`: onay butonu ile, sebep zorunlu
+- [x] `/turnuva iptal`: onay butonu ile, sebep zorunlu
 - [ ] Turnuva adı için otomatik tamamlama (autocomplete) — yalnızca o sunucunun turnuvaları
 - [ ] Tüm durum değişiklikleri `audit_log`'a yazılır
 - [ ] Durum geçişleri için birim testleri (izinsiz geçişler reddediliyor mu?)

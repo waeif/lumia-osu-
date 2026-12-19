@@ -595,6 +595,136 @@ describe('/turnuva kayit-kapat', () => {
   });
 });
 
+describe('/turnuva iptal', () => {
+  let tournamentId;
+  beforeEach(async () => {
+    await submit(); // duyurusu CHANNEL/MESSAGE olan "Kış Kupası"
+    tournamentId = t.db.prepare('SELECT id FROM tournaments').get().id;
+  });
+
+  function cancelCommand({ memberValue = organizer(), reason = '<@&1> Yetersiz katılım' } = {}) {
+    const interaction = fakeInteraction({ memberValue });
+    interaction.options = {
+      getSubcommand: () => 'iptal',
+      getInteger: () => tournamentId,
+      getString: () => reason,
+    };
+    return interaction;
+  }
+  function press(customId, memberValue = organizer()) {
+    const interaction = fakeInteraction({ memberValue, customId });
+    interaction.update = vi.fn(async () => {
+      interaction.replied = true;
+    });
+    const channel = { messages: { edit: vi.fn(async () => {}) } };
+    interaction.client = { channels: { fetch: vi.fn(async () => channel) } };
+    interaction.channelMock = channel;
+    return interaction;
+  }
+  async function ask(options) {
+    const interaction = cancelCommand(options);
+    await runCommand(interaction);
+    const reply = lastReply(interaction);
+    const [confirm, cancel] = reply.components?.[0]?.toJSON().components ?? [];
+    return { reply, confirm, cancel };
+  }
+  const status = () => t.repos.tournaments.findById(GUILD_A, tournamentId).status;
+
+  it('1. adım: ne olacağını açıklar; 🗑️ İptal et (Danger) / ↩️ Vazgeç; durum değişmez', async () => {
+    const { reply, confirm, cancel } = await ask();
+    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    const embed = reply.embeds[0].data;
+    expect(embed.color).toBe(COLORS.warning);
+    expect(embed.description).toContain('geri alınamaz');
+    expect(embed.description).toContain('Yetersiz katılım');
+    expect(confirm).toMatchObject({ label: 'İptal et', style: ButtonStyle.Danger });
+    expect(cancel).toMatchObject({ label: 'Vazgeç', style: ButtonStyle.Secondary });
+    expect(confirm.custom_id).toMatch(/^turnuva:iptal-onayla:[0-9a-f]{16}$/);
+    expect(status()).toBe('kayit_acik');
+  });
+
+  it('onay: mesaj güncellenir, kanala herkese açık iptal duyurusu, turnuva duyurusu 🔴', async () => {
+    const { confirm } = await ask();
+    const interaction = press(confirm.custom_id);
+    await handleButton(interaction, commands, ctx, quietLogger());
+
+    expect(status()).toBe('iptal');
+    const updated = interaction.update.mock.calls[0][0];
+    expect(updated.components).toEqual([]);
+    expect(updated.embeds[0].data.color).toBe(COLORS.success);
+
+    const notice = lastFollowUp(interaction);
+    expect(notice.flags).toBeUndefined(); // herkes görür
+    expect(notice.allowedMentions).toEqual({ parse: [] });
+    expect(notice.embeds[0].data.description).toContain('Yetersiz katılım');
+    expect(notice.embeds[0].data.description).toContain(`<@${ORGANIZER}>`);
+
+    const payload = interaction.channelMock.messages.edit.mock.calls[0][1];
+    expect(payload.embeds[0].data.fields[0].value).toBe('🔴 İptal');
+    expect(payload.components[0].toJSON().components.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('ikinci basış işlem yapmaz ve bilgilendirir', async () => {
+    const { confirm } = await ask();
+    await handleButton(press(confirm.custom_id), commands, ctx, quietLogger());
+    const again = press(confirm.custom_id);
+    await handleButton(again, commands, ctx, quietLogger());
+    expect(again.update.mock.calls[0][0].embeds[0].data.description).toContain(
+      'artık geçerli değil',
+    );
+    expect(again.followUp).not.toHaveBeenCalled();
+  });
+
+  it('Vazgeç: hiçbir şey değişmez, onay artık kullanılamaz', async () => {
+    const { confirm, cancel } = await ask();
+    const interaction = press(cancel.custom_id);
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(interaction.update.mock.calls[0][0].components).toEqual([]);
+    await handleButton(press(confirm.custom_id), commands, ctx, quietLogger());
+    expect(status()).toBe('kayit_acik');
+  });
+
+  it('yetkisiz kullanıcıya onay bile gösterilmez', async () => {
+    const { reply, confirm } = await ask({ memberValue: player() });
+    expect(reply.embeds[0].data.color).toBe(COLORS.error);
+    expect(confirm).toBeUndefined();
+  });
+
+  it('onay beklerken organizatör rolü alınırsa iptal yapılmaz', async () => {
+    const { confirm } = await ask();
+    const interaction = press(confirm.custom_id, player());
+    await handleButton(interaction, commands, ctx, quietLogger());
+    expect(interaction.update.mock.calls[0][0].embeds[0].data.color).toBe(COLORS.error);
+    expect(status()).toBe('kayit_acik');
+  });
+
+  it('sebep boşsa hangi parametrenin hatalı olduğunu söyler', async () => {
+    const { reply } = await ask({ reason: '   ' });
+    expect(reply.embeds[0].data.description).toContain('**sebep**');
+  });
+
+  it('öneri listesinde bitmiş turnuvalar yok', () => {
+    t.repos.tournaments.cancel(GUILD_A, tournamentId, 'x');
+    const open = t.repos.tournaments.create(GUILD_A, {
+      name: 'Açık',
+      maxParticipants: 4,
+      createdBy: ORGANIZER,
+    });
+    const choices = autocomplete(
+      {
+        guildId: GUILD_A,
+        options: {
+          getSubcommand: () => 'iptal',
+          getFocused: () => ({ name: 'turnuva', value: '' }),
+        },
+      },
+      ctx,
+    );
+    expect(choices.map((c) => c.value)).toEqual([open]);
+  });
+});
+
 describe('/turnuva bilgi', () => {
   let tournamentId;
   beforeEach(() => {

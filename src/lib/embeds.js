@@ -397,3 +397,23 @@ export function participantListEmbed(tournament, page) {
     tournamentName: tournament.name,
   });
 }
+
+/**
+ * Kanala giden iptal duyurusu (herkes görür). Sebep Markdown'dan kaçışlanır; mesaj gönderilirken
+ * bahsetmeler ayrıca kapatılır.
+ * @param {import('../db/repositories/tournamentRepository.js').Tournament} tournament
+ * @param {{ reason: string, actorId: string }} info
+ */
+export function tournamentCancelledEmbed(tournament, { reason, actorId }) {
+  return createEmbed({
+    color: COLORS.error,
+    title: `🔴 Turnuva iptal edildi · ${escapeMarkdown(tournament.name)}`,
+    description: [
+      `${EMOJI.tournament} **${escapeMarkdown(tournament.name)}** iptal edildi; maç oynanmayacak.`,
+      '',
+      `**Sebep:** ${escapeMarkdown(reason)}`,
+      `**İptal eden:** <@${actorId}>`,
+    ].join('\n'),
+    tournamentName: tournament.name,
+  });
+}
