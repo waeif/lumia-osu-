@@ -171,7 +171,51 @@ export function createRankedTransactions(db, repos) {
     return { ok: true };
   }
 
+  /**
+   * @param {string} guildId
+   * @param {{ matchId: number, reportedBy: string, reportedTeam: 1 | 2, team1Score: number, team2Score: number, now?: string }} input
+   * @returns {{ ok: true, reportedAt: string } | { ok: false, reason: 'durum_uygun_degil' }}
+   */
+  function reportRankedResultTx(guildId, input) {
+    const now = input.now ?? new Date().toISOString();
+    if (input.team1Score === input.team2Score) throw new Error('Bildirilen skor berabere olamaz');
+    if (!repos.rankedMatches.setReport(guildId, input.matchId, { ...input, now })) {
+      return { ok: false, reason: 'durum_uygun_degil' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId: input.reportedBy,
+      action: 'eslesme_bildir',
+      targetType: 'ranked_match',
+      targetId: input.matchId,
+      details: { team: input.reportedTeam, score: `${input.team1Score}-${input.team2Score}` },
+    });
+    return { ok: true, reportedAt: now };
+  }
+
+  /**
+   * @param {string} guildId
+   * @param {{ matchId: number, reportedAt: string, actorId: string }} input
+   * @returns {{ ok: true } | { ok: false, reason: 'durum_degisti' }}
+   */
+  function disputeRankedResultTx(guildId, { matchId, reportedAt, actorId }) {
+    if (!repos.rankedMatches.clearReport(guildId, matchId, reportedAt)) {
+      return { ok: false, reason: 'durum_degisti' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'eslesme_itiraz',
+      targetType: 'ranked_match',
+      targetId: matchId,
+      details: { reportedAt },
+    });
+    return { ok: true };
+  }
+
   const createRankedMatch = db.transaction(createRankedMatchTx);
+  const reportRankedResult = db.transaction(reportRankedResultTx);
+  const disputeRankedResult = db.transaction(disputeRankedResultTx);
   const completeRankedMatch = db.transaction(completeRankedMatchTx);
 
   return {
@@ -195,6 +239,26 @@ export function createRankedTransactions(db, repos) {
      */
     completeRankedMatch(guildId, input) {
       return completeRankedMatch.immediate(guildId, input);
+    },
+
+    /**
+     * Geçici sonuç yolu: bekleyen bildirim + denetim kaydı. Maç bitmişse veya zaten bekleyen
+     * bildirim varsa `durum_uygun_degil`.
+     * @param {string} guildId
+     * @param {Parameters<typeof reportRankedResultTx>[1]} input
+     */
+    reportRankedResult(guildId, input) {
+      return reportRankedResult.immediate(guildId, input);
+    },
+
+    /**
+     * Rakibin itirazı: bekleyen bildirim silinir (maç sürer), denetim kaydı yazılır.
+     * Bildirim bu arada değiştiyse veya maç bittiyse `durum_degisti`.
+     * @param {string} guildId
+     * @param {Parameters<typeof disputeRankedResultTx>[1]} input
+     */
+    disputeRankedResult(guildId, input) {
+      return disputeRankedResult.immediate(guildId, input);
     },
   };
 }

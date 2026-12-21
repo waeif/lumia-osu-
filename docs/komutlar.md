@@ -65,6 +65,7 @@ Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, f
 | `/eslestir` | `mod` (zorunlu: ⚔️ 1v1 / 👥 2v2) | Bağlı hesap şart; kuyruğa girer. ELO, şu anki aralık, bekleyen sayısı ve ❌ Kuyruktan çık butonu | 🔒 | — |
 | `/kuyruk durum` | — | Kuyruktaysan bekleme süresi, aralık, bekleyenler, ❌ butonu; değilsen bitmemiş maçın ve sunucudaki kuyruk sayıları | 🔒 | — |
 | `/kuyruk ayril` | — | Kendini kuyruktan çıkarır (başkasını çıkaramazsın) | 🔒 | — |
+| `/mac sonuc` | `skor` (zorunlu, `kendi-rakip`: ör. `3-1`) | Geçici sonuç yolu (osu! lobisi gelene kadar, sonra yedek): bitmemiş maçının sonucunu bildirir; rakip takım ✅ Onayla (ELO güncellenir) / ⚠️ İtiraz et (bildirim sıfırlanır). Rakip aynı sonucu bildirirse onay sayılır | 📢 (hatalar 🔒) | — |
 
 **Eşleşme duyurusu** (📢, `lib/matchAnnouncer.js`): `/ayarlar eslestirme-kanali` kanalına, ayar yoksa son kuyruğa girenin kanalına. Mod rozeti, oyuncular ve ELO'ları; yalnızca eşleşen kişiler etiketlenir (`allowedMentions: { parse: [], users }`).
 
