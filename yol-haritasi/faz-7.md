@@ -3,6 +3,8 @@
 **Hedef:** Oyuncuların Discord'dan `/eslestir` ile kuyruğa girip ELO'su yakın bir rakiple (1v1) veya takımla (2v2) otomatik eşleşmesi; maç sonucuna göre ELO'nun güncellenmesi ve sıralamanın gösterilmesi. Mantık RomAI'deki eşleştirmeye dayanır; kod Lumia kurallarıyla sıfırdan yazılır.
 **Ön koşullar:** Faz 6.
 
+> **Karar (21.12.2026, öğrenci onayladı):** Turnuva komutları silinmeden kapatılır; ELO yalnızca eşleştirme maçlarından hesaplanır. Migration `002` dahil bu fazın planı onaylandı.
+
 ## Puanlama Kuralları
 
 - Başlangıç puanı **1000**, taban **100**; her mod (1v1, 2v2) için **ayrı ELO**
@@ -21,9 +23,10 @@
 
 ## Görevler (TODO)
 
+- [ ] Turnuva komutlarını kapat: `/turnuva`, `/eslesmeler`, `/sonuc` tek ayarla (varsayılan kapalı) ne Discord'a kaydedilir ne çalıştırılır; kod ve testler kalır. Kullanıcı metinlerinde kapalı komutlara yönlendirme kalmaz
 - [ ] Migration `002`: `player_ratings` ve `rating_history`'ye `mode` (`1v1`/`2v2`); `ranked_matches` ve `ranked_match_players` tabloları (durum: `lobi_bekliyor` → `devam_ediyor` → `tamamlandi` / `iptal`)
 - [ ] `services/elo.js`: saf fonksiyonlar (1v1 ve takım) + birim testleri
-- [ ] Turnuva maçı onaylanınca 1v1 ELO güncellemesi ve `rating_history` aynı transaction'da; düzeltmede eski değişim geri alınır
+- [ ] Eşleştirme maçının sonucu onaylanınca ELO güncellemesi ve `rating_history` aynı transaction'da (turnuva maçları ELO'yu etkilemez)
 - [ ] `services/matchmaking.js`: saf eşleştirme fonksiyonları (1v1, 2v2 takım kurma, bekleme süresine göre genişleyen aralık, tekrar eşleşme engeli) + testler
 - [ ] Kuyruk servisi: 5 sn'de bir tarama; eşleşmede `ranked_matches` kaydı (tek transaction) ve kuyruktan çıkarma
 - [ ] `/ayarlar eslestirme-kanali <kanal>` ("Sunucuyu Yönet"): eşleşme duyurularının gideceği kanal

@@ -6,7 +6,7 @@
 
 ## Proje Özeti
 
-Lumia, osu! oyuncuları için Discord ve osu! içinde çalışan bir rekabetçi eşleştirme ve turnuva botudur. Oyuncular osu! hesaplarını bağlar, Discord'da `/eslestir` ile 1v1 veya 2v2 kuyruğuna girer ve ELO'su yakın rakiplerle eşleşir. Lumia osu!'da lobi açar; oyuncular ELO'ya yakın mappool'lardan birini oylar, roll ile ilk seçimi belirler, ban/pick yapar; skorlar osu!'dan okunur ve ELO güncellenir (RomAI mantığı). Ayrıca tek eleme turnuvaları da düzenlenebilir.
+Lumia, osu! oyuncuları için Discord ve osu! içinde çalışan bir rekabetçi eşleştirme ve turnuva botudur. Oyuncular osu! hesaplarını bağlar, Discord'da `/eslestir` ile 1v1 veya 2v2 kuyruğuna girer ve ELO'su yakın rakiplerle eşleşir. Lumia osu!'da lobi açar; oyuncular ELO'ya yakın mappool'lardan birini oylar, roll ile ilk seçimi belirler, ban/pick yapar; skorlar osu!'dan okunur ve ELO güncellenir (RomAI mantığı). Tek eleme turnuva modülü yazıldı ama varsayılan olarak **kapalıdır** (21.12.2026 kararı, aşağıda).
 
 **Kapsam sınırı:** İlk sürüm yalnızca Discord botudur. Web sitesi / web paneli yoktur.
 
@@ -28,6 +28,8 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
 
 > **Plan değişikliği (19.12.2026):** Faz 5 sırasında ana özellik RomAI mantığında eşleştirme kuyruğu ve osu! lobi otomasyonu olarak değiştirildi. Faz 1–5 olduğu gibi korundu; kalan işler Faz 6–10'a sığdırıldı. Eski Faz 8'in (yetki/hata/test) kalan maddeleri Faz 9'a, eski Faz 9'un istatistik komutları "Zaman Kalırsa" listesine taşındı. Organizatör rolü kaldırılıyor (Faz 6): turnuvayı açan kişi ve sunucu yöneticileri yönetir.
+
+> **Plan değişikliği (21.12.2026):** Turnuva komutları kullanılmayacak; herkes `/eslestir` ile sıraya girer ve otomatik eşleşir. `/turnuva`, `/eslesmeler`, `/sonuc` **silinmez, kapatılır** (Faz 7 ilk görev): Discord'a kaydedilmez, tek ayarla geri açılır; kod ve testler kalır. ELO yalnızca eşleştirme maçlarından hesaplanır. **Açık konu:** aşağıdaki zorunlu kapsamın 4, 5 ve 6. maddeleri turnuva içeriyor; öğrenci bunu öğretmenine soracak.
 
 ## Fazlar Arası Bağımlılık
 
