@@ -63,3 +63,52 @@ export function leftQueueEmbed(entry) {
  */
 export const playerName = (player) =>
   player.osuUsername ? escapeMarkdown(player.osuUsername) : `<@${player.discordId}>`;
+
+/** Maçın oyuncularını takım takım yazar: "oyuncu1 (1000) + oyuncu4 (980)". */
+const teamLine = (match, team) =>
+  match.players
+    .filter((p) => p.team === team)
+    .map((p) => `${playerName(p)} (${p.eloBefore})`)
+    .join(' + ');
+
+/** Eşleştirme maçı durumlarının kullanıcıya görünen adı. */
+export const RANKED_STATUS_LABELS = Object.freeze({
+  lobi_bekliyor: '🟡 Lobi bekleniyor',
+  devam_ediyor: '🔵 Devam ediyor',
+  tamamlandi: '⚪ Tamamlandı',
+  iptal: '🔴 İptal',
+});
+
+/**
+ * Kuyrukta olmayan kişinin durumu: bitmemiş maçı (varsa) ve sunucuda bekleyenler.
+ * @param {object} input
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch | undefined} input.activeMatch
+ * @param {Record<'1v1' | '2v2', number>} input.counts
+ */
+export function notQueuedEmbed({ activeMatch, counts }) {
+  const fields = [
+    { name: `${MODE_BADGES['1v1']} kuyruğu`, value: `${counts['1v1']} kişi`, inline: true },
+    { name: `${MODE_BADGES['2v2']} kuyruğu`, value: `${counts['2v2']} kişi`, inline: true },
+  ];
+  if (activeMatch) {
+    return createEmbed({
+      color: COLORS.info,
+      title: `${EMOJI.match} Bitmemiş maçın var · ${MODE_BADGES[activeMatch.mode]}`,
+      description: [
+        `**1. takım:** ${teamLine(activeMatch, 1)}`,
+        `**2. takım:** ${teamLine(activeMatch, 2)}`,
+        `Durum: ${RANKED_STATUS_LABELS[activeMatch.status]}`,
+        '',
+        'Maç bitince sonucu `/mac sonuc` ile bildir; rakip onaylayınca ELO güncellenir.',
+      ].join('\n'),
+      fields,
+    });
+  }
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.info} Kuyrukta değilsin`,
+    description:
+      'Kuyruğa girmek için `/eslestir` yaz. Bot yeniden başlatıldıysa kuyruk boşalmış olabilir.',
+    fields,
+  });
+}

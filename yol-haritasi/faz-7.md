@@ -31,7 +31,7 @@
 - [x] Kuyruk servisi: 5 sn'de bir tarama; eşleşmede `ranked_matches` kaydı (tek transaction) ve kuyruktan çıkarma
 - [x] `/ayarlar eslestirme-kanali <kanal>` ("Sunucuyu Yönet"): eşleşme duyurularının gideceği kanal
 - [x] `/eslestir mod:<1v1|2v2>`: bağlı hesap şart; kuyruğa girer, tahmini aralık ve bekleyen sayısı gösterilir; ❌ Kuyruktan çık butonu
-- [ ] `/kuyruk ayril` ve `/kuyruk durum`
+- [x] `/kuyruk ayril` ve `/kuyruk durum`
 - [ ] Eşleşme duyurusu: oyuncular, ELO'lar, mod; oyunculara bahsetme yalnızca eşleşen kişiler için (`allowedMentions.users`)
 - [ ] Geçici sonuç yolu (lobi otomasyonu gelene kadar ve yedek olarak): `/mac sonuc <skor>` + rakip onayı → ELO
 - [ ] `/siralama [mod] [sayfa]`, `/gecmis [kullanici]`, `/profil` içine mod bazlı ELO, sıra ve kazanma oranı
