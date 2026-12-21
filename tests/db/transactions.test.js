@@ -231,66 +231,21 @@ describe('confirmMatchResult', () => {
     });
   });
 
-  it('ELO değişimlerini aynı işlemde kaydeder', () => {
+  it('turnuva maçı ELO’yu etkilemez (Faz 7 kararı); ratingChanges kabul edilmez', () => {
     const s = started();
-    confirm({
-      matchId: s.m1,
-      winnerId: s.p1.id,
-      player1Score: 2,
-      player2Score: 0,
-      ratingChanges: [
-        {
-          playerId: s.p1.id,
-          mode: '1v1',
-          matchId: s.m1,
-          eloBefore: 1000,
-          eloAfter: 1016,
-          reason: 'mac',
-          outcome: 'win',
-        },
-        {
-          playerId: s.p4.id,
-          mode: '1v1',
-          matchId: s.m1,
-          eloBefore: 1000,
-          eloAfter: 984,
-          reason: 'mac',
-          outcome: 'loss',
-        },
-      ],
-    });
-    expect(repos.ratings.getOrDefault(GUILD_A, s.p1.id).elo).toBe(1016);
-    expect(repos.ratings.getOrDefault(GUILD_A, s.p4.id).elo).toBe(984);
-  });
-
-  it('ELO adımı başarısız olursa maç sonucu da geri alınır', () => {
-    const s = started();
+    confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
+    expect(repos.ratings.getOrDefault(GUILD_A, s.p1.id).elo).toBe(1000);
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM rating_history').get().n).toBe(0);
     expect(() =>
       confirm({
-        matchId: s.m1,
-        winnerId: s.p1.id,
+        matchId: s.m2,
+        winnerId: s.p2.id,
         player1Score: 2,
         player2Score: 0,
-        ratingChanges: [
-          {
-            playerId: s.p1.id,
-            mode: '1v1',
-            matchId: s.m1,
-            eloBefore: 1234,
-            eloAfter: 1250,
-            reason: 'mac',
-            outcome: 'win',
-          },
-        ],
+        ratingChanges: [{ playerId: s.p2.id }],
       }),
-    ).toThrow(/uyuşmazlığı/);
-
-    expect(repos.matches.findById(GUILD_A, s.m1)).toMatchObject({
-      status: 'bekliyor',
-      winnerId: null,
-    });
-    expect(repos.matches.findById(GUILD_A, s.final).player1Id).toBeNull();
-    expect(auditActions()).toEqual(['turnuva_baslat']);
+    ).toThrow(/ELO'yu etkilemez/);
+    expect(repos.matches.findById(GUILD_A, s.m2)).toMatchObject({ status: 'bekliyor' });
   });
 
   it('sonuçlanmış maç ikinci kez onaylanamaz', () => {
