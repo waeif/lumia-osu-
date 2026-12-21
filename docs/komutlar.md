@@ -67,11 +67,11 @@ Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, f
 
 ## /ayarlar
 
-> Faz 6'da `organizator-rolu` kaldırıldı (organizatör rolü yok; turnuvayı açan kişi yönetir). Komut, ilk alt komutu gelene kadar (Faz 7: `eslestirme-kanali`) kayıtlı değildir.
+> Faz 6'da `organizator-rolu` kaldırıldı (organizatör rolü yok; turnuvayı açan kişi yönetir). `kayit-kanali` turnuva komutlarıyla birlikte kapalı olduğu için yazılmadı.
 
 | Alt komut | Seçenekler | Açıklama | Görünürlük |
 |---|---|---|---|
-| `kayit-kanali` | `kanal` (yazı kanalı) | Duyuruların gideceği kanal; botun yazma izni kontrol edilir | 🔒 |
+| `eslestirme-kanali` | `kanal` (yazı/duyuru kanalı, zorunlu) | Eşleşme duyurularının kanalı; botun görme/yazma/bağlantı izni kontrol edilir; denetim kaydı | 🔒 |
 
 `/ayarlar` Discord'da `setDefaultMemberPermissions(ManageGuild)` ile gizlenir — **bu yalnızca görünümdür**, yetki her çağrıda `lib/permissions.js` ile tekrar kontrol edilir.
 
