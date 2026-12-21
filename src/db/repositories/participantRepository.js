@@ -75,7 +75,7 @@ export function createParticipantRepository(db) {
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
-      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.mode = '1v1' AND r.player_id = p.player_id
      WHERE t.guild_id = @guildId AND p.tournament_id = @tournamentId
      ORDER BY p.seed ASC NULLS LAST, elo DESC, p.osu_rank_at_join ASC NULLS LAST,
               p.joined_at ASC, p.player_id ASC
@@ -89,7 +89,7 @@ export function createParticipantRepository(db) {
       FROM tournament_participants p
       JOIN tournaments t ON t.id = p.tournament_id
       JOIN players pl ON pl.id = p.player_id
-      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.player_id = p.player_id
+      LEFT JOIN player_ratings r ON r.guild_id = t.guild_id AND r.mode = '1v1' AND r.player_id = p.player_id
      WHERE t.guild_id = ? AND p.tournament_id = ?
      ORDER BY p.joined_at ASC, p.player_id ASC`);
   const selectTournamentsOfPlayer = db.prepare(`

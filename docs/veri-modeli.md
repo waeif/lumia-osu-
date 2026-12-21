@@ -161,14 +161,38 @@ Satır yoksa varsayılan: organizatör = yalnızca `ManageGuild` sahipleri, duyu
 - `status` CHECK: `beklemede | kabul | itiraz | gecersiz`
 - Bir maça birden fazla bildirim gelebilir (ters bildirim → itiraz); kim neyi bildirdi kaybolmaz.
 
-### `player_ratings` — sunucu bazlı ELO ⚠️ *yeni tablo önerisi, onayına bağlı*
-- PK `(guild_id, player_id)`, `elo` varsayılan 1000.
-- **Neden:** Faz 1 listesinde ELO'nun güncel değerinin nerede tutulacağı yok. Turnuvalar sunucuya ait olduğu için ELO da sunucuya ait olmalı (bir sunucudaki maçlar başka sunucunun sıralamasını etkilemesin). Güncel değeri `rating_history`'den her seferinde hesaplamak `/siralama`'yı yavaşlatır.
-- **Alternatif:** `players.elo` (tek, küresel ELO) — daha basit ama sunucular arası veri karışır.
+### `player_ratings` — sunucu ve mod bazlı ELO (migration 002)
+- PK `(guild_id, mode, player_id)`, `mode` CHECK: `1v1 | 2v2`, `elo` varsayılan 1000, taban 100.
+- ELO yalnızca **eşleştirme maçlarından** değişir (21.12.2026 kararı); 002 öncesi satırlar `1v1` olarak taşındı.
+- **Neden sunucu bazlı:** bir sunucudaki maçlar başka sunucunun sıralamasını etkilemesin. Güncel değer `rating_history`'den her seferinde hesaplanmaz (`/siralama` hızlı kalsın).
 
 ### `rating_history`
-- `reason` CHECK: `mac | duzeltme_geri_al | duzeltme`
+- `mode`, `reason` CHECK: `mac | duzeltme_geri_al | duzeltme`
+- Her satır **tam olarak bir** maça bağlıdır: `ranked_match_id` (eşleştirme maçı) ya da `match_id` (yalnızca 002 öncesi eski turnuva kayıtları).
 - `/gecmis` ve ELO düzeltmesinin geri alınması bu tablodan yapılır.
+
+### `ranked_matches` — eşleştirme maçları (Faz 7, migration 002)
+- `mode` CHECK `1v1 | 2v2`; `status` CHECK `lobi_bekliyor | devam_ediyor | tamamlandi | iptal`.
+- Kesin sonuç: `winner_team` (1/2), `team1_score`, `team2_score` — yalnızca `tamamlandi` durumunda dolu; kazananın skoru büyük.
+- Bekleyen bildirim (geçici sonuç yolu `/mac sonuc`): `reported_by`, `reported_team`, `reported_team1_score`, `reported_team2_score`, `reported_at` hep birlikte dolu/boş; bitmiş maçta boş.
+- `announcement_channel_id/message_id`: eşleşme duyurusu (sonuç gelince güncellenir).
+
+```mermaid
+stateDiagram-v2
+    [*] --> lobi_bekliyor: kuyruk eşleştirdi
+    lobi_bekliyor --> devam_ediyor: osu! lobisi açıldı (Faz 8)
+    lobi_bekliyor --> tamamlandi: sonuç onaylandı (/mac sonuc + rakip onayı)
+    devam_ediyor --> tamamlandi: sonuç onaylandı / osu!'dan okundu (Faz 9)
+    lobi_bekliyor --> iptal
+    devam_ediyor --> iptal
+```
+
+### `ranked_match_players`
+- PK `(ranked_match_id, player_id)`, `team` CHECK `1 | 2`, `elo_before`: eşleşme anındaki ELO.
+- Takım boyutu (1v1: 1+1, 2v2: 2+2) `rankedTransactions.createRankedMatch` içinde denetlenir.
+
+### `guild_settings.matchmaking_channel_id` (migration 002)
+Eşleşme duyurularının kanalı (`/ayarlar eslestirme-kanali`); boşsa duyuru, son kuyruğa girenin kanalına gider.
 
 ### `audit_log`
 Kritik işlemler: turnuva oluştur/kapat/başlat/iptal, sonuç onayla/düzelt, ayar değişikliği, hesap bağla/kaldır. `details` JSON'unda token, kod vb. gizli değer **yazılmaz**.
@@ -186,8 +210,11 @@ Kritik işlemler: turnuva oluştur/kapat/başlat/iptal, sonuç onayla/düzelt, a
 | `matches(guild_id, status)` | Bekleyen/itirazlı maçlar |
 | `matches(player1_id)`, `matches(player2_id)` | `/sonuc bildir` AC, `/gecmis` |
 | `match_reports(match_id)` | Maçın bildirimleri |
-| `player_ratings(guild_id, elo DESC)` | `/siralama` |
-| `rating_history(guild_id, player_id, created_at)` | `/gecmis` |
+| `player_ratings(guild_id, mode, elo DESC)` | `/siralama` |
+| `rating_history(guild_id, mode, player_id, created_at)` | ELO geçmişi |
+| `rating_history(ranked_match_id)` | Maçın ELO değişimleri |
+| `ranked_matches(guild_id, status)` | Bitmemiş eşleştirme maçları |
+| `ranked_match_players(player_id)` | "Oyuncu maçta mı", `/gecmis` |
 | `audit_log(guild_id, created_at)` | Denetim |
 
 ---

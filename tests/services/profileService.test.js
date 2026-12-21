@@ -101,8 +101,8 @@ describe('getProfile', () => {
   it('ELO yalnızca istenen sunucuya göre gelir', async () => {
     t.db
       .prepare(
-        `INSERT INTO player_ratings (guild_id, player_id, elo, matches_played, wins, losses)
-         VALUES ('222222222222222222', ?, 1300, 3, 3, 0)`,
+        `INSERT INTO player_ratings (guild_id, mode, player_id, elo, matches_played, wins, losses)
+         VALUES ('222222222222222222', '1v1', ?, 1300, 3, 3, 0)`,
       )
       .run(player.id);
     expect((await get()).rating.elo).toBe(1000);

@@ -70,3 +70,17 @@ export function finishMatch(t, matchId, winnerId, p1Score, p2Score, confirmedAt)
     )
     .run(winnerId, p1Score, p2Score, ORGANIZER, confirmedAt, matchId);
 }
+
+/**
+ * Eşleştirme maçı (Faz 7): kuyruk taramasının yazacağı kaydın aynısı.
+ * @param {{ repos: import('../../src/db/index.js').Repositories }} t
+ * @param {string} guildId
+ * @param {'1v1' | '2v2'} mode
+ * @param {[number[], number[]]} teams players.id listeleri
+ * @returns {number} ranked_matches.id
+ */
+export function seedRankedMatch(t, guildId, mode, teams) {
+  const result = t.repos.transactions.createRankedMatch(guildId, { mode, teams });
+  if (!result.ok) throw new Error(`Eşleşme kurulamadı: ${result.reason}`);
+  return result.matchId;
+}

@@ -24,7 +24,7 @@
 ## Görevler (TODO)
 
 - [x] Turnuva komutlarını kapat: `/turnuva`, `/eslesmeler`, `/sonuc` tek ayarla (varsayılan kapalı) ne Discord'a kaydedilir ne çalıştırılır; kod ve testler kalır. Kullanıcı metinlerinde kapalı komutlara yönlendirme kalmaz
-- [ ] Migration `002`: `player_ratings` ve `rating_history`'ye `mode` (`1v1`/`2v2`); `ranked_matches` ve `ranked_match_players` tabloları (durum: `lobi_bekliyor` → `devam_ediyor` → `tamamlandi` / `iptal`)
+- [x] Migration `002`: `player_ratings` ve `rating_history`'ye `mode` (`1v1`/`2v2`); `ranked_matches` ve `ranked_match_players` tabloları (durum: `lobi_bekliyor` → `devam_ediyor` → `tamamlandi` / `iptal`)
 - [ ] `services/elo.js`: saf fonksiyonlar (1v1 ve takım) + birim testleri
 - [ ] Eşleştirme maçının sonucu onaylanınca ELO güncellemesi ve `rating_history` aynı transaction'da (turnuva maçları ELO'yu etkilemez)
 - [ ] `services/matchmaking.js`: saf eşleştirme fonksiyonları (1v1, 2v2 takım kurma, bekleme süresine göre genişleyen aralık, tekrar eşleşme engeli) + testler
