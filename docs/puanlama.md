@@ -34,3 +34,11 @@
 
 - **Bay** (rakipsiz tur atlama), **iptal edilen** maçlar ve oyunculardan kaynaklanmayan **teknik iptaller**.
 - **Hükmen** kaybeden normal kayıp sayılır.
+
+## Eşleştirme kuralları (`src/services/matchmaking.js`)
+
+- Kuyruk sunucu bazlıdır ve bellekte tutulur; bot yeniden başlarsa kuyruk boşalır.
+- **Aralık:** ELO farkı **≤ 100** ise eşleşilir; her **30 sn** beklemede aralık **+25** genişler (en fazla **300**). İki oyuncudan **uzun bekleyenin** aralığı geçerlidir.
+- **Öncelik:** en uzun bekleyen önce eşleşir; eşitlikte en yakın ELO.
+- **2v2:** tek gelen dört oyuncu en dengeli biçimde ikiye bölünür (ör. en güçlü + en zayıf); aynı takımdaki iki oyuncunun farkı **≤ 200**, takım ortalamaları 1v1 aralık kuralına uymalı.
+- Son maçtaki rakiple **hemen tekrar** eşleşilmez; maçı bitmemiş oyuncu kuyruğa giremez.

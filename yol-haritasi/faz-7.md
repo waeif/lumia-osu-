@@ -27,7 +27,7 @@
 - [x] Migration `002`: `player_ratings` ve `rating_history`'ye `mode` (`1v1`/`2v2`); `ranked_matches` ve `ranked_match_players` tabloları (durum: `lobi_bekliyor` → `devam_ediyor` → `tamamlandi` / `iptal`)
 - [x] `services/elo.js`: saf fonksiyonlar (1v1 ve takım) + birim testleri
 - [x] Eşleştirme maçının sonucu onaylanınca ELO güncellemesi ve `rating_history` aynı transaction'da (turnuva maçları ELO'yu etkilemez)
-- [ ] `services/matchmaking.js`: saf eşleştirme fonksiyonları (1v1, 2v2 takım kurma, bekleme süresine göre genişleyen aralık, tekrar eşleşme engeli) + testler
+- [x] `services/matchmaking.js`: saf eşleştirme fonksiyonları (1v1, 2v2 takım kurma, bekleme süresine göre genişleyen aralık, tekrar eşleşme engeli) + testler
 - [ ] Kuyruk servisi: 5 sn'de bir tarama; eşleşmede `ranked_matches` kaydı (tek transaction) ve kuyruktan çıkarma
 - [ ] `/ayarlar eslestirme-kanali <kanal>` ("Sunucuyu Yönet"): eşleşme duyurularının gideceği kanal
 - [ ] `/eslestir mod:<1v1|2v2>`: bağlı hesap şart; kuyruğa girer, tahmini aralık ve bekleyen sayısı gösterilir; ❌ Kuyruktan çık butonu
