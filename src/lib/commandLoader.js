@@ -43,16 +43,26 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * Klasördeki her .js dosyasını bir slash komutu olarak yükler. Başlangıçta yalnızca bir kez çağrılır.
  * Her dosya `data` ve `execute` dışa aktarmalıdır; eksikse veya aynı adlı iki komut varsa
  * bot açılmadan hata verir.
+ *
+ * Bir dosya `feature` (ör. `'turnuva'`) dışa aktarırsa, o özellik `enabledFeatures` içinde
+ * değilse komut **yüklenmez**: ne Discord'a kaydedilir (deploy-commands) ne çalıştırılır; eski
+ * butonlarına basan kişi "artık kullanılmıyor" yanıtı alır. Kod ve testleri yerinde kalır.
  * @param {string} [dir]
+ * @param {{ enabledFeatures?: readonly string[] }} [options]
  * @returns {Promise<Map<string, Command>>} komut adı → komut
  */
-export async function loadCommands(dir = COMMANDS_DIR) {
+export async function loadCommands(dir = COMMANDS_DIR, { enabledFeatures = [] } = {}) {
   const files = (await readdir(dir)).filter((file) => file.endsWith('.js')).sort();
   const commands = new Map();
 
   for (const file of files) {
     const module = await import(pathToFileURL(path.join(dir, file)).href);
-    const { data, execute, buttons, modals, autocomplete } = module;
+    const { data, execute, buttons, modals, autocomplete, feature } = module;
+
+    if (feature !== undefined && (typeof feature !== 'string' || !/^[a-z]+$/.test(feature))) {
+      throw new Error(`${file}: "feature" küçük harflerden oluşan bir metin olmalı.`);
+    }
+    if (feature !== undefined && !enabledFeatures.includes(feature)) continue;
 
     if (typeof data?.name !== 'string' || typeof data.toJSON !== 'function') {
       throw new Error(`${file}: "data" (SlashCommandBuilder) dışa aktarılmalı.`);

@@ -165,7 +165,7 @@ async function kaldir(interaction, ctx) {
           ...(unstartedCount > 0
             ? [`Henüz başlamamış **${unstartedCount}** turnuvadaki kaydın **silinecek**.`]
             : []),
-          'Bağlantı olmadan yeni turnuvalara katılamazsın; istediğin zaman `/hesap bagla` ile yeniden bağlayabilirsin.',
+          'Bağlantı olmadan eşleştirme kuyruğuna giremezsin; istediğin zaman `/hesap bagla` ile yeniden bağlayabilirsin.',
           '',
           'Bu onay **5 dakika** geçerlidir.',
         ].join('\n'),

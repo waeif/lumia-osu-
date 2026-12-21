@@ -33,7 +33,21 @@ export class ConfigError extends Error {
  * @property {string} osuClientId osu! OAuth uygulama ID'si (rakam)
  * @property {string} osuClientSecret osu! OAuth uygulama gizli anahtarı
  * @property {string} databasePath
+ * @property {boolean} tournamentsEnabled Turnuva komutları (`/turnuva`, `/eslesmeler`, `/sonuc`)
+ *   açık mı. Varsayılan kapalı (21.12.2026 kararı: herkes `/eslestir` ile sıraya girer).
  */
+
+/** Turnuva komutlarını açan özellik adı (komut dosyalarındaki `feature` ile aynı). */
+export const TOURNAMENT_FEATURE = 'turnuva';
+
+/**
+ * Açılan özellik listesi: komut yükleyiciye verilir (`loadCommands`).
+ * @param {Pick<Config, 'tournamentsEnabled'>} config
+ * @returns {string[]}
+ */
+export function enabledFeatures(config) {
+  return config.tournamentsEnabled ? [TOURNAMENT_FEATURE] : [];
+}
 
 /**
  * @param {Record<string, string | undefined>} [env] Varsayılan: process.env
@@ -78,6 +92,12 @@ export function loadConfig(env = process.env) {
     problems.push('OSU_CLIENT_SECRET eksik (osu.ppy.sh → Ayarlar → OAuth → uygulaman → Düzenle).');
   }
 
+  // Yalnızca "true"/"false" kabul edilir: yazım hatası (ör. "evet") sessizce kapalı sayılmaz.
+  const tournamentsRaw = read('TOURNAMENTS_ENABLED')?.toLowerCase() ?? 'false';
+  if (tournamentsRaw !== 'true' && tournamentsRaw !== 'false') {
+    problems.push('TOURNAMENTS_ENABLED yalnızca "true" veya "false" olabilir (boş = false).');
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return Object.freeze({
@@ -87,5 +107,6 @@ export function loadConfig(env = process.env) {
     osuClientId,
     osuClientSecret,
     databasePath: read('DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
+    tournamentsEnabled: tournamentsRaw === 'true',
   });
 }

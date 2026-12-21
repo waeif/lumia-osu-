@@ -6,8 +6,8 @@
  *   npm run deploy-commands:global   → tüm sunuculara (yayın), görünmesi biraz sürebilir
  */
 import { REST, Routes } from 'discord.js';
-import { ConfigError, loadConfig } from './config.js';
-import { loadCommands } from './lib/commandLoader.js';
+import { ConfigError, enabledFeatures, loadConfig } from './config.js';
+import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 
 const isGlobal = process.argv.includes('--global');
@@ -20,7 +20,8 @@ try {
     ]);
   }
 
-  const commands = await loadCommands();
+  // Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
+  const commands = await loadCommands(COMMANDS_DIR, { enabledFeatures: enabledFeatures(config) });
   const body = [...commands.values()].map((command) => command.data.toJSON());
   const route = isGlobal
     ? Routes.applicationCommands(config.discordClientId)

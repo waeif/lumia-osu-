@@ -24,6 +24,9 @@ const NO_MENTIONS = Object.freeze({ parse: [] });
 /** 64 kişilik turnuvada 6 tur olur. */
 const MAX_ROUND = 6;
 
+/** Turnuva özelliği: `TOURNAMENTS_ENABLED=true` değilse komut yüklenmez (Faz 7 kararı). */
+export const feature = 'turnuva';
+
 export const data = new SlashCommandBuilder()
   .setName('eslesmeler')
   .setDescription('Turnuvanın eşleşme ağacını tur tur gösterir; senin maçın işaretli')

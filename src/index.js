@@ -4,13 +4,13 @@
  * Çalıştırma: npm start  (node --env-file=.env src/index.js)
  */
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, enabledFeatures, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
 import { handleAutocomplete } from './interactions/autocompleteHandler.js';
 import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
 import { handleModal } from './interactions/modalHandler.js';
-import { loadCommands } from './lib/commandLoader.js';
+import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 import { createAccountService } from './services/accountService.js';
 import { createMatchResultService } from './services/matchResultService.js';
@@ -61,7 +61,8 @@ const commandContext = Object.freeze({
   results: createMatchResultService({ repos: database.repos }),
 });
 
-const commands = await loadCommands();
+// Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
+const commands = await loadCommands(COMMANDS_DIR, { enabledFeatures: enabledFeatures(config) });
 
 const client = new Client({
   // Yalnızca gerekli intent: slash komutları için Guilds yeterli.
