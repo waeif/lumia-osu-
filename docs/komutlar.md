@@ -26,7 +26,7 @@
 
 | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|
-| `kullanici` (Discord üyesi, isteğe bağlı; boşsa kendisi) | osu! avatarı, 🇹🇷 bayrak, rank, pp, sunucu ELO'su, G/M | 📢 | ✅ (profil 5 dk önbellekte değilse) |
+| `kullanici` (Discord üyesi, isteğe bağlı; boşsa kendisi) | osu! avatarı, 🇹🇷 bayrak, rank, pp; ⚔️ 1v1 ve 👥 2v2 için ELO, sunucu sırası, G/M ve kazanma oranı | 📢 | ✅ (profil 5 dk önbellekte değilse) |
 
 ## /turnuva
 
@@ -75,8 +75,8 @@ Kurallar: [puanlama.md](puanlama.md#eşleştirme-kuralları-srcservicesmatchmaki
 
 | Komut | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|---|
-| `/siralama` | `sayfa` (isteğe bağlı) | Sunucu ELO sıralaması, 10'arlı sayfa, kod bloğunda hizalı | 📢 | — |
-| `/gecmis` | `kullanici` (isteğe bağlı), `sayfa` | Son maçlar: turnuva, rakip, skor, ELO ±, sayfalı | 🔒 | — |
+| `/siralama` | `mod` (isteğe bağlı, varsayılan 1v1), `sayfa` (isteğe bağlı) | Sunucunun moddaki ELO sıralaması: 🥇🥈🥉, kod bloğunda hizalı tablo (ELO, G-M, %), isteyenin kendi sırası; 10'arlı sayfa (◀️/▶️ basana gizli sayfa açar) | 📢 | — |
+| `/gecmis` | `kullanici` (isteğe bağlı) | Son eşleştirme maçları: mod, sonuç, skor, rakip, ELO değişimi (`+16 → 1016`); 10'arlı sayfa (◀️/▶️) | 🔒 | — |
 
 ## /ayarlar
 

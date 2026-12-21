@@ -5,6 +5,7 @@ import {
   COLORS,
   EMOJI,
   MATCH_STATUS_LABELS,
+  MODE_BADGES,
   TOURNAMENT_STATUS_BADGES,
 } from './constants.js';
 
@@ -208,19 +209,13 @@ export function accountLinkedEmbed(profile) {
 
 /**
  * Oyuncu profili (osu! pembesi): avatar küçük resim, bayrak + bağlantılı osu! adı,
- * rank / pp / ELO / G-M satır içi alanlarda.
+ * rank / pp satır içi; her mod (⚔️ 1v1, 👥 2v2) için ELO, sıra ve kazanma oranı.
  * @param {import('../services/profileService.js').ProfileView} view
  */
 export function profileEmbed(view) {
-  const { rating } = view;
   const pp = Number.isFinite(view.pp)
     ? `${Math.round(view.pp).toLocaleString('tr-TR')} pp`
     : 'Bilinmiyor';
-  const elo = rating.rank === null ? `${rating.elo}` : `${rating.elo} (sunucuda #${rating.rank})`;
-  const record =
-    rating.matchesPlayed === 0
-      ? 'Henüz maç yok'
-      : `${rating.wins} G / ${rating.losses} M · %${Math.round((rating.wins / rating.matchesPlayed) * 100)}`;
 
   const lines = [`${osuProfileLink(view)} · <@${view.discordId}>`];
   if (view.stale) {
@@ -236,15 +231,32 @@ export function profileEmbed(view) {
     color: COLORS.osu,
     title: `${EMOJI.player} ${view.username}`,
     description: lines.join('\n'),
-    // Masaüstünde tek satırda 3 sütun; mobilde alt alta. Boş "hizalama" alanı kullanılmaz.
+    // osu! bilgileri yan yana; her modun ELO özeti kendi satırında (mobilde de okunur).
     fields: [
       { name: '🌍 Global rank', value: formatRank(view.osuRank), inline: true },
       { name: '🎯 Performans', value: pp, inline: true },
-      { name: `${EMOJI.elo} Sunucu ELO'su`, value: elo, inline: true },
-      { name: `${EMOJI.match} Galibiyet / Mağlubiyet`, value: record },
+      ...MODE_ORDER.map((mode) => ({
+        name: `${EMOJI.elo} ${MODE_BADGES[mode]} ELO`,
+        value: ratingSummary(view.ratings[mode]),
+      })),
     ],
     thumbnail: view.avatarUrl,
   });
+}
+
+/** Profilde modların sırası. */
+const MODE_ORDER = /** @type {const} */ (['1v1', '2v2']);
+
+/**
+ * Bir modun özeti: "1016 · sunucuda #3 · 12 G / 4 M · %75" veya "1000 · henüz maç yok".
+ * @param {import('../db/repositories/ratingRepository.js').PlayerRating} rating
+ * @returns {string}
+ */
+export function ratingSummary(rating) {
+  if (rating.matchesPlayed === 0) return `**${rating.elo}** · henüz maç yok`;
+  const winRate = Math.round((rating.wins / rating.matchesPlayed) * 100);
+  const rank = rating.rank === null ? '' : ` · sunucuda #${rating.rank}`;
+  return `**${rating.elo}**${rank} · ${rating.wins} G / ${rating.losses} M · %${winRate} kazanma`;
 }
 
 /**

@@ -225,3 +225,89 @@ export function rankedDisputedEmbed(match, actorId) {
     ].join('\n'),
   });
 }
+
+/** Sıralamada ilk üçün madalyası. */
+const MEDALS = Object.freeze(['🥇', '🥈', '🥉']);
+
+/**
+ * Kod bloğundaki sabit genişlikli sütun (kod bloğunu bozabilecek ` karakteri ayıklanır).
+ * @param {string} text
+ * @param {number} width
+ */
+const column = (text, width) => {
+  const clean = text.replace(/`/g, "'");
+  return clean.length > width ? `${clean.slice(0, width - 1)}…` : clean.padEnd(width);
+};
+
+/**
+ * Toplam sayfa sayısı (en az 1).
+ * @param {{ total: number, pageSize: number }} page
+ */
+export const pageCount = (page) => Math.max(1, Math.ceil(page.total / page.pageSize));
+
+/**
+ * `/siralama` sayfası (kanala): 🥇🥈🥉, kod bloğunda hizalı tablo, isteyenin kendi sırası.
+ * @param {object} input
+ * @param {import('../db/repositories/ratingRepository.js').Mode} input.mode
+ * @param {import('../db/pagination.js').Page<import('../db/repositories/ratingRepository.js').LeaderboardRow>} input.page
+ * @param {import('../db/repositories/ratingRepository.js').PlayerRating | null} input.viewer İsteyen (hesabı yoksa null)
+ */
+export function leaderboardEmbed({ mode, page, viewer }) {
+  const title = `${EMOJI.elo} ELO sıralaması · ${MODE_BADGES[mode]}`;
+  if (page.total === 0) {
+    return createEmbed({
+      color: COLORS.info,
+      title,
+      description: 'Bu modda henüz maç oynanmadı. İlk maç için `/eslestir` yaz.',
+    });
+  }
+  const header = `${column('#', 3)}${column('Oyuncu', 16)} ${column('ELO', 5)} ${column('G-M', 7)} %`;
+  const rows = page.items.map((row) => {
+    const place = row.rank <= 3 ? `${MEDALS[row.rank - 1]} ` : column(String(row.rank), 3);
+    const winRate = Math.round((row.wins / row.matchesPlayed) * 100);
+    return `${place}${column(row.osuUsername ?? '?', 16)} ${column(String(row.elo), 5)} ${column(`${row.wins}-${row.losses}`, 7)} ${winRate}`;
+  });
+  const lines = [
+    '```',
+    header,
+    ...rows,
+    '```',
+    `Sayfa ${page.page} / ${pageCount(page)} · ${page.total} oyuncu`,
+  ];
+  if (viewer) {
+    lines.push(
+      viewer.rank === null
+        ? `Sen: **${viewer.elo}** ELO, bu modda henüz sıralamada değilsin (\`/eslestir\`).`
+        : `Sen: **#${viewer.rank}** · ${viewer.elo} ELO`,
+    );
+  }
+  return createEmbed({ color: COLORS.info, title, description: lines.join('\n') });
+}
+
+/**
+ * `/gecmis` sayfası (yalnızca isteyen görür): son eşleştirme maçları, skor, rakip, puan değişimi.
+ * @param {object} input
+ * @param {{ discordId: string, osuUsername: string | null }} input.player
+ * @param {import('../db/pagination.js').Page<import('../db/repositories/rankedMatchRepository.js').RankedHistoryRow>} input.page
+ */
+export function historyEmbed({ player, page }) {
+  const title = `🕑 Maç geçmişi · ${player.osuUsername ?? 'oyuncu'}`;
+  if (page.total === 0) {
+    return createEmbed({
+      color: COLORS.info,
+      title,
+      description: `<@${player.discordId}> henüz eşleştirme maçı oynamadı. Maç bulmak için \`/eslestir\`.`,
+    });
+  }
+  const lines = page.items.map((row) => {
+    const result = row.won ? '✅ Galibiyet' : '❌ Mağlubiyet';
+    const elo =
+      row.eloAfter === null
+        ? ''
+        : ` · ${EMOJI.elo} ${formatDelta(row.eloAfter - row.eloBefore, row.eloAfter)}`;
+    const when = row.finishedAt ? ` · <t:${Math.floor(Date.parse(row.finishedAt) / 1000)}:R>` : '';
+    return `**#${row.rankedMatchId}** ${MODE_BADGES[row.mode]} · ${result} **${row.ownScore}–${row.opponentScore}** vs ${escapeMarkdown(row.opponents ?? '?')}${elo}${when}`;
+  });
+  lines.push('', `Sayfa ${page.page} / ${pageCount(page)} · ${page.total} maç`);
+  return createEmbed({ color: COLORS.info, title, description: lines.join('\n') });
+}
