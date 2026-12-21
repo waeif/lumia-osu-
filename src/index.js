@@ -16,6 +16,7 @@ import { createAccountService } from './services/accountService.js';
 import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createProfileService } from './services/profileService.js';
+import { createQueueService } from './services/queueService.js';
 import { createRankedMatchService } from './services/rankedMatchService.js';
 import { createTournamentService } from './services/tournamentService.js';
 
@@ -52,6 +53,9 @@ const osuApi = createOsuApi({
   clientSecret: config.osuClientSecret,
 });
 
+// Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır.
+const queue = createQueueService({ repos: database.repos });
+
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
   repos: database.repos,
@@ -61,6 +65,7 @@ const commandContext = Object.freeze({
   tournaments: createTournamentService({ repos: database.repos, osuApi }),
   results: createMatchResultService({ repos: database.repos }),
   ranked: createRankedMatchService({ repos: database.repos }),
+  queue,
 });
 
 // Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
@@ -78,6 +83,7 @@ client.once(Events.ClientReady, (readyClient) => {
     { bot: readyClient.user.tag, guilds: readyClient.guilds.cache.size, commands: commands.size },
     'Lumia çevrimiçi',
   );
+  queue.start();
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -103,6 +109,7 @@ process.on('unhandledRejection', (reason) => {
 /** Ctrl+C veya sunucu kapatma sinyalinde bağlantıyı düzgün kapat. */
 async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
+  queue.stop();
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
   database.close();
