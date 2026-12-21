@@ -37,7 +37,7 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/sonuc duzelt` | ❌ | ❌ | ❌ | ✅ | ✅ | Bildirilmiş/itirazlı/kesinleşmiş maç; sonraki maç `bekliyor` olmalı; `sebep` zorunlu; kendi maçında ❌ |
 | `/siralama` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/gecmis` | ✅ | ✅ | ✅ | ✅ | ✅ | |
-| `/ayarlar kayit-kanali` | ❌ | ❌ | ❌ | ❌ | ✅ | Botun kanala yazma izni kontrol edilir |
+| `/ayarlar eslestirme-kanali` | ❌ | ❌ | ❌ | ❌ | ✅ | Botun kanala yazma izni kontrol edilir |
 | `/yardim` | ✅ | ✅ | ✅ | ✅ | ✅ | Liste role göre değişir |
 
 ## Buton × Rol

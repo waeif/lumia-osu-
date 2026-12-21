@@ -23,11 +23,27 @@ describe('guildSettingsRepository', () => {
     expect(settings.get(GUILD_A)).toEqual({
       guildId: GUILD_A,
       registrationChannelId: CHANNEL,
+      matchmakingChannelId: null,
       updatedBy: ADMIN,
       updatedAt: T1,
     });
     settings.setRegistrationChannel(GUILD_A, null, ADMIN, T2);
     expect(settings.get(GUILD_A)).toMatchObject({ registrationChannelId: null, updatedAt: T2 });
+  });
+
+  it('eşleşme kanalını kayıt kanalından bağımsız saklar', () => {
+    settings.setRegistrationChannel(GUILD_A, CHANNEL, ADMIN, T1);
+    settings.setMatchmakingChannel(GUILD_A, '400000000000000002', ADMIN, T2);
+    expect(settings.get(GUILD_A)).toMatchObject({
+      registrationChannelId: CHANNEL,
+      matchmakingChannelId: '400000000000000002',
+      updatedAt: T2,
+    });
+    settings.setMatchmakingChannel(GUILD_B, '400000000000000003', ADMIN, T2);
+    expect(settings.get(GUILD_B)).toMatchObject({
+      registrationChannelId: null,
+      matchmakingChannelId: '400000000000000003',
+    });
   });
 
   it('bir sunucunun ayarı başka sunucuyu etkilemez', () => {
