@@ -35,6 +35,8 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/eslesmeler` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/sonuc bildir` | ❌ | ❌ | 🔸 | ✅ | ✅ | Oyuncu: kendi maçı (rakip onaylar); yönetici: maçta oynamıyorsa doğrudan kesinleşir |
 | `/sonuc duzelt` | ❌ | ❌ | ❌ | ✅ | ✅ | Bildirilmiş/itirazlı/kesinleşmiş maç; sonraki maç `bekliyor` olmalı; `sebep` zorunlu; kendi maçında ❌ |
+| `/eslestir`, `/kuyruk` | ❌ | 🔸 | 🔸 | 🔸 | 🔸 | Bağlı hesap; bitmemiş maç yok; yalnızca kendi kuyruk kaydı |
+| `/mac sonuc` | ❌ | ❌ | 🔸 | 🔸 | 🔸 | Yalnızca kendi bitmemiş eşleştirme maçı; onay/itiraz yalnızca rakip takım |
 | `/siralama` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/gecmis` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/ayarlar eslestirme-kanali` | ❌ | ❌ | ❌ | ❌ | ✅ | Botun kanala yazma izni kontrol edilir |

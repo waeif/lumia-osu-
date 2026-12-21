@@ -123,6 +123,20 @@ export function createRankedMatchRepository(db) {
   const updateAnnouncement = db.prepare(`
     UPDATE ranked_matches SET announcement_channel_id = @channelId, announcement_message_id = @messageId
      WHERE guild_id = @guildId AND id = @id`);
+  // Bildirim yalnızca bitmemiş ve bekleyen bildirimi olmayan maça yazılır (iki kişi aynı anda
+  // bildirirse yalnızca biri kazanır).
+  const updateReport = db.prepare(`
+    UPDATE ranked_matches
+       SET reported_by = @reportedBy, reported_team = @reportedTeam,
+           reported_team1_score = @team1Score, reported_team2_score = @team2Score, reported_at = @now
+     WHERE guild_id = @guildId AND id = @id AND reported_by IS NULL
+       AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+  const clearReportStmt = db.prepare(`
+    UPDATE ranked_matches
+       SET reported_by = NULL, reported_team = NULL, reported_team1_score = NULL,
+           reported_team2_score = NULL, reported_at = NULL
+     WHERE guild_id = @guildId AND id = @id AND reported_at = @reportedAt
+       AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
   const selectHistory = db.prepare(`
     SELECT m.id AS rankedMatchId,
            m.mode,
@@ -202,6 +216,28 @@ export function createRankedMatchRepository(db) {
      */
     setAnnouncement(guildId, id, channelId, messageId) {
       updateAnnouncement.run({ guildId, id, channelId, messageId });
+    },
+
+    /**
+     * Geçici sonuç yolu (`/mac sonuc`): bekleyen bildirimi yazar.
+     * @param {string} guildId
+     * @param {number} id
+     * @param {{ reportedBy: string, reportedTeam: 1 | 2, team1Score: number, team2Score: number, now: string }} report
+     * @returns {boolean} false: maç bitmiş veya zaten bekleyen bir bildirim var
+     */
+    setReport(guildId, id, report) {
+      return updateReport.run({ guildId, id, ...report }).changes === 1;
+    },
+
+    /**
+     * Bekleyen bildirimi siler (itiraz). `reportedAt` eşleşmezse (bildirim değişmiş) dokunmaz.
+     * @param {string} guildId
+     * @param {number} id
+     * @param {string} reportedAt
+     * @returns {boolean}
+     */
+    clearReport(guildId, id, reportedAt) {
+      return clearReportStmt.run({ guildId, id, reportedAt }).changes === 1;
     },
 
     /**

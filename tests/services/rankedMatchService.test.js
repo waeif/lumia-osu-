@@ -6,11 +6,16 @@ import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
 
 const NOW = Date.parse('2026-12-21T12:00:00.000Z');
 
-let t, repos, service, p1, p2, p3, p4;
+let t, repos, service, p1, p2, p3, p4, offset;
+/** Saati ileri alır (ms). */
+const clock = (ms) => {
+  offset += ms;
+};
 beforeEach(() => {
   t = createTestDb();
   repos = t.repos;
-  service = createRankedMatchService({ repos, now: () => NOW });
+  offset = 0;
+  service = createRankedMatchService({ repos, now: () => NOW + offset });
   [p1, p2, p3, p4] = [1, 2, 3, 4].map((n) => linkedPlayer(t, n));
 });
 afterEach(() => t.close());
@@ -169,5 +174,109 @@ describe('transactions.completeRankedMatch', () => {
         ratingChanges: [c(p1.id, 'win'), c(p3.id, 'loss')],
       }),
     ).toThrow(/maçta olmayan/);
+  });
+});
+
+describe('parseScore', () => {
+  it('kendi–rakip biçimlerini çözer', async () => {
+    const { parseScore } = await import('../../src/services/rankedMatchService.js');
+    expect(parseScore('3-1')).toEqual({ own: 3, opponent: 1 });
+    expect(parseScore(' 1 : 3 ')).toEqual({ own: 1, opponent: 3 });
+    expect(parseScore('2–0')).toEqual({ own: 2, opponent: 0 });
+    expect(() => parseScore('3')).toThrow(/biçimi/);
+    expect(() => parseScore('2-2')).toThrow(/berabere/);
+    expect(() => parseScore('21-0')).toThrow(/en fazla/);
+    expect(() => parseScore('-1-3')).toThrow(UserError);
+  });
+});
+
+describe('geçici sonuç yolu: report / confirm / dispute', () => {
+  let id;
+  beforeEach(() => {
+    id = seedRankedMatch(t, GUILD_A, '2v2', [
+      [p1.id, p2.id],
+      [p3.id, p4.id],
+    ]);
+  });
+  const report = (p, own, opponent) =>
+    service.report({ guildId: GUILD_A, discordId: p.discordId, own, opponent });
+
+  it('2. takımdan bildirim skoru takım sırasına çevirir; bekleyen bildirim yazılır', () => {
+    const outcome = report(p3, 3, 1);
+    expect(outcome.kind).toBe('reported');
+    expect(outcome.match).toMatchObject({
+      reportedBy: p3.discordId,
+      reportedTeam: 2,
+      reportedTeam1Score: 1,
+      reportedTeam2Score: 3,
+      status: 'lobi_bekliyor',
+    });
+    expect(outcome.key).toMatch(new RegExp(`^${id}-[0-9a-z]+$`));
+    expect(repos.ratings.getOrDefault(GUILD_A, p3.id, '2v2').elo).toBe(1000);
+  });
+
+  it('kabul kriteri yolu: rakip onaylayınca ELO güncellenir', () => {
+    const { key } = report(p1, 2, 0);
+    const { match, results } = service.confirm({ guildId: GUILD_A, key, discordId: p4.discordId });
+    expect(match).toMatchObject({ status: 'tamamlandi', winnerTeam: 1, confirmedBy: p4.discordId });
+    expect(match.reportedBy).toBeNull();
+    expect(results.find((r) => r.playerId === p1.id).delta).toBe(20);
+    expect(repos.ratings.getOrDefault(GUILD_A, p4.id, '2v2').elo).toBe(980);
+  });
+
+  it('kendi takımı onaylayamaz, maçta olmayan onaylayamaz', () => {
+    const { key } = report(p1, 2, 0);
+    expect(() => service.confirm({ guildId: GUILD_A, key, discordId: p2.discordId })).toThrow(
+      /rakip takımın onayı/,
+    );
+    const outsider = linkedPlayer(t, 9);
+    expect(() => service.confirm({ guildId: GUILD_A, key, discordId: outsider.discordId })).toThrow(
+      /oynamadığın/,
+    );
+    expect(repos.rankedMatches.findById(GUILD_A, id).status).toBe('lobi_bekliyor');
+  });
+
+  it('itiraz bildirimi sıfırlar; eski butonun anahtarı yeni bildirimi onaylayamaz', () => {
+    const first = report(p1, 2, 0);
+    service.dispute({ guildId: GUILD_A, key: first.key, discordId: p3.discordId });
+    expect(repos.rankedMatches.findById(GUILD_A, id).reportedBy).toBeNull();
+    clock(1000);
+    const second = report(p1, 2, 1);
+    expect(second.key).not.toBe(first.key);
+    expect(() =>
+      service.confirm({ guildId: GUILD_A, key: first.key, discordId: p3.discordId }),
+    ).toThrow(/artık geçerli değil/);
+    const audit = t.db
+      .prepare("SELECT action FROM audit_log WHERE target_type = 'ranked_match' ORDER BY id")
+      .all()
+      .map((r) => r.action);
+    expect(audit).toEqual([
+      'eslesme_olustur',
+      'eslesme_bildir',
+      'eslesme_itiraz',
+      'eslesme_bildir',
+    ]);
+  });
+
+  it('aynı takım iki kez bildiremez; rakip aynı skoru bildirirse sonuç kesinleşir', () => {
+    report(p1, 2, 0);
+    expect(() => report(p2, 2, 0)).toThrow(/zaten bildirildi/);
+    expect(() => report(p3, 2, 0)).toThrow(/farklı bir sonuç/);
+    const outcome = report(p3, 0, 2);
+    expect(outcome.kind).toBe('completed');
+    expect(outcome.match.winnerTeam).toBe(1);
+  });
+
+  it('maçı olmayan oyuncu bildiremez; bitmiş maçın butonu bilgilendirir', () => {
+    const outsider = linkedPlayer(t, 9);
+    expect(() => report(outsider, 1, 0)).toThrow(/bildirilecek bir maçın yok/);
+    const { key } = report(p1, 2, 0);
+    service.confirm({ guildId: GUILD_A, key, discordId: p3.discordId });
+    expect(() => service.confirm({ guildId: GUILD_A, key, discordId: p3.discordId })).toThrow(
+      /zaten sonuçlandı/,
+    );
+    expect(() =>
+      service.dispute({ guildId: GUILD_A, key: 'bozuk', discordId: p3.discordId }),
+    ).toThrow(/artık geçerli değil/);
   });
 });

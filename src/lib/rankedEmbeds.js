@@ -5,6 +5,7 @@
 import { escapeMarkdown } from 'discord.js';
 import { BASE_RANGE, MAX_RANGE, RANGE_STEP, RANGE_STEP_MS } from '../services/matchmaking.js';
 import { COLORS, EMOJI, MODE_BADGES } from './constants.js';
+import { formatDelta } from '../services/elo.js';
 import { createEmbed } from './embeds.js';
 
 /** Discord zaman damgası: kullanıcının saatine göre, canlı güncellenen "2 dakika önce". */
@@ -143,5 +144,84 @@ export function matchFoundEmbed(match) {
       'Maçı osu!’da oynayın; bitince bir oyuncu sonucu `/mac sonuc` ile bildirsin, rakip onaylasın.',
     ].join('\n'),
     fields: [teamField(1), teamField(2)],
+  });
+}
+
+/** Takımın adları: "oyuncu1 + oyuncu4". */
+const teamNames = (match, team) =>
+  match.players
+    .filter((p) => p.team === team)
+    .map(playerName)
+    .join(' + ');
+
+/**
+ * Skor satırı (takım 1 solda): "**oyuncu1** 3 – 1 **oyuncu2**".
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match
+ * @param {number} team1Score
+ * @param {number} team2Score
+ */
+export const rankedScoreLine = (match, team1Score, team2Score) =>
+  `**${teamNames(match, 1)}** ${team1Score} – ${team2Score} **${teamNames(match, 2)}**`;
+
+/**
+ * Bildirim (kanala): rakip takım ✅ Onayla / ⚠️ İtiraz et ile yanıtlar.
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match Bekleyen bildirimli
+ */
+export function rankedReportedEmbed(match) {
+  const opponents = match.players
+    .filter((p) => p.team !== match.reportedTeam)
+    .map((p) => `<@${p.discordId}>`)
+    .join(' ');
+  return createEmbed({
+    color: COLORS.warning,
+    title: `📝 Sonuç bildirildi · ${MODE_BADGES[match.mode]}`,
+    description: [
+      `<@${match.reportedBy}> maç **#${match.id}** sonucunu bildirdi:`,
+      rankedScoreLine(match, match.reportedTeam1Score, match.reportedTeam2Score),
+      '',
+      `${opponents}: doğruysa **✅ Onayla** (ELO güncellenir), yanlışsa **⚠️ İtiraz et**.`,
+    ].join('\n'),
+  });
+}
+
+/**
+ * Maç tamamlandı (kanala): skor ve her oyuncunun puan değişimi ("+16 → 1016").
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match Tamamlanmış
+ * @param {import('../services/elo.js').EloResult[]} results
+ */
+export function rankedCompletedEmbed(match, results) {
+  const byId = new Map(results.map((r) => [r.playerId, r]));
+  const teamField = (team) => ({
+    name: `${team === match.winnerTeam ? '🏅 Kazanan' : 'Kaybeden'} · ${team}. ${match.mode === '1v1' ? 'oyuncu' : 'takım'}`,
+    value: match.players
+      .filter((p) => p.team === team)
+      .map((p) => {
+        const r = byId.get(p.playerId);
+        return `${playerName(p)}: ${EMOJI.elo} ${r ? formatDelta(r.delta, r.eloAfter) : '—'}`;
+      })
+      .join('\n'),
+    inline: true,
+  });
+  return createEmbed({
+    color: COLORS.success,
+    title: `${EMOJI.success} Maç tamamlandı · ${MODE_BADGES[match.mode]}`,
+    description: `Maç **#${match.id}**: ${rankedScoreLine(match, match.team1Score, match.team2Score)}`,
+    fields: [teamField(1), teamField(2)],
+  });
+}
+
+/**
+ * İtiraz (kanala): bildirim sıfırlandı, maç sürüyor.
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match
+ * @param {string} actorId İtiraz eden
+ */
+export function rankedDisputedEmbed(match, actorId) {
+  return createEmbed({
+    color: COLORS.warning,
+    title: `${EMOJI.warning} Sonuca itiraz edildi · ${MODE_BADGES[match.mode]}`,
+    description: [
+      `<@${actorId}> maç **#${match.id}** için bildirilen sonuca itiraz etti; bildirim sıfırlandı, ELO değişmedi.`,
+      'Anlaştığınız sonucu `/mac sonuc` ile yeniden bildirin.',
+    ].join('\n'),
   });
 }
