@@ -1,6 +1,6 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 19.12.2026 · **Faz:** 6 ✅ (Discord denemesi bekleniyor) · Faz 7 ⬜ · Dal: `claude/zealous-gates-si08nz` · 595 test
+**Tarih:** 21.12.2026 · **Faz:** 7 ⬜ (plan onaylı, kod başlamadı) · Faz 6 ✅ (bot Discord'da açıldı, komutlar çalışıyor) · Dal: `claude/zealous-gates-si08nz` · 595 test
 
 ## Tamamlananlar
 - Faz 5: `/turnuva` komutları, ağaç, durum makinesi · Faz 6 görev 1: organizatör rolü kaldırıldı
@@ -12,4 +12,5 @@
 - `npm run deploy-commands` ile `/eslesmeler` ve `/sonuc` Discord'a kaydedilmeli · osu! IRC: `node:net` (Faz 8)
 
 ## Sıradaki adım
-- Discord'da Faz 5–6 denemesi (4 kişilik turnuva baştan sona) → Faz 7 (ELO + `/eslestir` kuyruğu); ELO `confirmMatchResult.ratingChanges` ile bağlanacak
+- **Karar:** turnuva yok, herkes `/eslestir` ile sıraya girer (RomAI). Turnuva komutları silinmez, kapatılır; ELO yalnızca eşleştirme maçlarından
+- Faz 7 ilk görev: turnuva komutlarını kapat → migration `002` → ELO · Açık: zorunlu kapsamdaki turnuva öğretmene sorulacak
