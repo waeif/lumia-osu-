@@ -58,6 +58,14 @@ Skor her zaman **maçtaki sırayla** yazılır: `1. oyuncu-2. oyuncu` (ör. `3-1
 
 Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, finalist) gider ve turnuva duyurusu ⚪ Tamamlandı olur. Kendi oynadığı maçta turnuva yöneticisi de oyuncu gibi davranır (doğrudan kesinleştiremez, düzeltemez).
 
+## /eslestir ve /kuyruk — eşleştirme kuyruğu (Faz 7)
+
+| Komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `/eslestir` | `mod` (zorunlu: ⚔️ 1v1 / 👥 2v2) | Bağlı hesap şart; kuyruğa girer. ELO, şu anki aralık, bekleyen sayısı ve ❌ Kuyruktan çık butonu | 🔒 | — |
+
+Kurallar: [puanlama.md](puanlama.md#eşleştirme-kuralları-srcservicesmatchmakingjs). Kuyruk bellekte tutulur; bot yeniden başlarsa boşalır (yanıtlarda söylenir).
+
 ## /siralama ve /gecmis
 
 | Komut | Seçenekler | Açıklama | Görünürlük | Defer |

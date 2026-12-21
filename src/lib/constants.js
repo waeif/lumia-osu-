@@ -22,6 +22,17 @@ export const EMOJI = Object.freeze({
   error: '❌',
   warning: '⚠️',
   info: 'ℹ️',
+  queue: '🔎',
+  team: '👥',
+});
+
+/**
+ * Eşleştirme modu rozetleri (Faz 7): emoji + yazı.
+ * @type {Readonly<Record<import('../db/repositories/ratingRepository.js').Mode, string>>}
+ */
+export const MODE_BADGES = Object.freeze({
+  '1v1': '⚔️ 1v1',
+  '2v2': '👥 2v2',
 });
 
 /** Embed altbilgisindeki uygulama adı. */
