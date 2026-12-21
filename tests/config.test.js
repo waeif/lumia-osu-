@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from '../src/config.js';
+import { ConfigError, enabledFeatures, loadConfig } from '../src/config.js';
 
 const VALID = {
   DISCORD_TOKEN: 'sahte-token-degeri',
@@ -17,6 +17,25 @@ describe('loadConfig', () => {
     expect(config.discordGuildId).toBe('987654321098765432');
     expect(config.databasePath).toBe('./data/lumia.db');
     expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  it('turnuva komutları varsayılan olarak kapalıdır', () => {
+    const config = loadConfig(VALID);
+    expect(config.tournamentsEnabled).toBe(false);
+    expect(enabledFeatures(config)).toEqual([]);
+    expect(loadConfig({ ...VALID, TOURNAMENTS_ENABLED: ' ' }).tournamentsEnabled).toBe(false);
+  });
+
+  it('TOURNAMENTS_ENABLED=true turnuva özelliğini açar', () => {
+    const config = loadConfig({ ...VALID, TOURNAMENTS_ENABLED: 'TRUE' });
+    expect(config.tournamentsEnabled).toBe(true);
+    expect(enabledFeatures(config)).toEqual(['turnuva']);
+  });
+
+  it('TOURNAMENTS_ENABLED için true/false dışındaki değeri reddeder', () => {
+    const error = captureError(() => loadConfig({ ...VALID, TOURNAMENTS_ENABLED: 'evet' }));
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(error.problems).toEqual([expect.stringContaining('TOURNAMENTS_ENABLED')]);
   });
 
   it('boş bırakılan isteğe bağlı değerleri null yapar', () => {

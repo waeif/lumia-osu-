@@ -58,6 +58,9 @@ const NO_MENTIONS = Object.freeze({ parse: [] });
 /** Discord'un sayfa seçeneği ve buton kimliği için üst sınır (64 kişilik turnuvada en fazla 7 sayfa). */
 const MAX_PAGE = 99;
 
+/** Turnuva özelliği: `TOURNAMENTS_ENABLED=true` değilse komut yüklenmez (Faz 7 kararı). */
+export const feature = 'turnuva';
+
 export const data = new SlashCommandBuilder()
   .setName('turnuva')
   .setDescription('osu! turnuvalarını yönetir')

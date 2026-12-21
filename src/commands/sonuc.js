@@ -54,6 +54,9 @@ const scoreOption = (option) =>
     .setMinLength(3)
     .setMaxLength(7);
 
+/** Turnuva özelliği: `TOURNAMENTS_ENABLED=true` değilse komut yüklenmez (Faz 7 kararı). */
+export const feature = 'turnuva';
+
 export const data = new SlashCommandBuilder()
   .setName('sonuc')
   .setDescription('Turnuva maç sonuçlarını bildirir ve düzeltir')

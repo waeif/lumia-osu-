@@ -34,6 +34,36 @@ describe('loadCommands', () => {
     await expect(loadCommands(fixture('commands-duplicate'))).rejects.toThrow('/ayni');
   });
 
+  it('feature bildiren komutu özellik açık değilse yüklemez', async () => {
+    const closed = await loadCommands(fixture('commands-feature'));
+    expect([...closed.keys()]).toEqual(['acik']);
+    const open = await loadCommands(fixture('commands-feature'), { enabledFeatures: ['turnuva'] });
+    expect([...open.keys()]).toEqual(['acik', 'turnuvali']);
+  });
+
+  it('feature metin değilse reddeder', async () => {
+    await expect(loadCommands(fixture('commands-bad-feature'))).rejects.toThrow('a.js: "feature"');
+  });
+
+  it('gerçek klasörde turnuva komutları varsayılan olarak kapalıdır', async () => {
+    const closed = await loadCommands();
+    for (const name of ['turnuva', 'eslesmeler', 'sonuc']) expect(closed.has(name)).toBe(false);
+    const open = await loadCommands(undefined, { enabledFeatures: ['turnuva'] });
+    for (const name of ['turnuva', 'eslesmeler', 'sonuc']) expect(open.has(name)).toBe(true);
+  });
+
+  it('açık komutların görünen metinlerinde kapalı komutlara yönlendirme yoktur', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const closed = await loadCommands();
+    for (const name of closed.keys()) {
+      const source = await readFile(
+        new URL(`../../src/commands/${name}.js`, import.meta.url),
+        'utf8',
+      );
+      expect(source).not.toMatch(/`\/(turnuva|eslesmeler|sonuc)\b/);
+    }
+  });
+
   it('gerçek komut klasörünü yükler (/ping dahil)', async () => {
     const commands = await loadCommands();
     expect(commands.has('ping')).toBe(true);

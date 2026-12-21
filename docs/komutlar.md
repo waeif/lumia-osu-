@@ -8,6 +8,12 @@
 - **Defer:** ✅ = 1 sn'den uzun sürebilir (osu! API, ağaç üretimi) → önce `deferReply()`, sonra `editReply()`
 - **AC** = otomatik tamamlama (autocomplete) — kullanıcı ID ezberlemez
 
+> **Turnuva komutları kapalı (Faz 7, 21.12.2026):** `/turnuva`, `/eslesmeler` ve `/sonuc` dosyalarında
+> `export const feature = 'turnuva'` vardır. `.env` içinde `TOURNAMENTS_ENABLED=true` yazılmadıkça bu
+> komutlar ne Discord'a kaydedilir (`npm run deploy-commands`) ne çalıştırılır; eski duyuru butonları
+> "artık kullanılmıyor" yanıtı verir. Kod ve testler yerinde durur. Açmak/kapatmak için ayarı değiştirip
+> `npm run deploy-commands` ve botu yeniden başlat.
+
 ## /hesap — osu! hesap bağlantısı
 
 | Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
