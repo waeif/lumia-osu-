@@ -102,8 +102,8 @@ describe('matchRepository.historyPage', () => {
     finishMatch(t, m2, p3.id, 2, 0, '2026-12-16T10:30:00.000Z');
     t.db
       .prepare(
-        `INSERT INTO rating_history (guild_id, player_id, match_id, elo_before, elo_after, delta, reason)
-         VALUES (?, ?, ?, 1000, 1016, 16, 'mac')`,
+        `INSERT INTO rating_history (guild_id, mode, player_id, match_id, elo_before, elo_after, delta, reason)
+         VALUES (?, '1v1', ?, ?, 1000, 1016, 16, 'mac')`,
       )
       .run(GUILD_A, p1.id, m1);
     t.db

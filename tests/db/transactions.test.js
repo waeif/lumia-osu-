@@ -241,6 +241,7 @@ describe('confirmMatchResult', () => {
       ratingChanges: [
         {
           playerId: s.p1.id,
+          mode: '1v1',
           matchId: s.m1,
           eloBefore: 1000,
           eloAfter: 1016,
@@ -249,6 +250,7 @@ describe('confirmMatchResult', () => {
         },
         {
           playerId: s.p4.id,
+          mode: '1v1',
           matchId: s.m1,
           eloBefore: 1000,
           eloAfter: 984,
@@ -272,6 +274,7 @@ describe('confirmMatchResult', () => {
         ratingChanges: [
           {
             playerId: s.p1.id,
+            mode: '1v1',
             matchId: s.m1,
             eloBefore: 1234,
             eloAfter: 1250,

@@ -129,7 +129,9 @@ describe('participantRepository listeleri', () => {
     repos.participants.add(GUILD_A, tId, d.id, 1, NOW); // yalnızca GUILD_B'de ELO 2000
     const setElo = (guildId, playerId, elo) =>
       t.db
-        .prepare('INSERT INTO player_ratings (guild_id, player_id, elo) VALUES (?, ?, ?)')
+        .prepare(
+          "INSERT INTO player_ratings (guild_id, mode, player_id, elo) VALUES (?, '1v1', ?, ?)",
+        )
         .run(guildId, playerId, elo);
     setElo(GUILD_A, b.id, 1200);
     setElo(GUILD_A, c.id, 900);
@@ -150,7 +152,9 @@ describe('participantRepository listeleri', () => {
     repos.participants.add(GUILD_A, tId, a.id, 1, NOW);
     repos.participants.add(GUILD_A, tId, b.id, 2, NOW);
     t.db
-      .prepare('INSERT INTO player_ratings (guild_id, player_id, elo) VALUES (?, ?, 1500)')
+      .prepare(
+        "INSERT INTO player_ratings (guild_id, mode, player_id, elo) VALUES (?, '1v1', ?, 1500)",
+      )
       .run(GUILD_A, b.id);
     t.db.prepare('UPDATE tournament_participants SET seed = 1 WHERE player_id = ?').run(a.id);
     t.db.prepare('UPDATE tournament_participants SET seed = 2 WHERE player_id = ?').run(b.id);

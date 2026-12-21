@@ -1,38 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STARTING_ELO } from '../../../src/db/repositories/ratingRepository.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../../helpers/db.js';
-import { seedBracket } from '../../helpers/fixtures.js';
+import { linkedPlayer, seedRankedMatch } from '../../helpers/fixtures.js';
 
 const T1 = '2026-12-16T10:00:00.000Z';
 const T2 = '2026-12-16T11:00:00.000Z';
 
-let t, ratings, bracket;
+let t, ratings, p1, p2, p3, p4, m1;
 beforeEach(() => {
   t = createTestDb();
   ratings = t.repos.ratings;
-  bracket = seedBracket(t, GUILD_A);
+  [p1, p2, p3, p4] = [1, 2, 3, 4].map((n) => linkedPlayer(t, n));
+  m1 = seedRankedMatch(t, GUILD_A, '1v1', [[p1.id], [p2.id]]);
 });
 afterEach(() => t.close());
 
+/** @param {object} overrides */
+const change = (overrides) => ({
+  mode: '1v1',
+  rankedMatchId: m1,
+  eloBefore: 1000,
+  reason: 'mac',
+  ...overrides,
+});
+
 /** m1 sonucu: p1 kazandı (+16), p2 kaybetti (−16). */
 function applyM1(now = T1) {
-  const { p1, p2 } = bracket.players;
-  const matchId = bracket.matches.m1;
-  ratings.applyChange(
-    GUILD_A,
-    { playerId: p1.id, matchId, eloBefore: 1000, eloAfter: 1016, reason: 'mac', outcome: 'win' },
-    now,
-  );
-  ratings.applyChange(
-    GUILD_A,
-    { playerId: p2.id, matchId, eloBefore: 1000, eloAfter: 984, reason: 'mac', outcome: 'loss' },
-    now,
-  );
+  ratings.applyChange(GUILD_A, change({ playerId: p1.id, eloAfter: 1016, outcome: 'win' }), now);
+  ratings.applyChange(GUILD_A, change({ playerId: p2.id, eloAfter: 984, outcome: 'loss' }), now);
 }
 
 describe('ratingRepository.getOrDefault', () => {
   it('kaydı olmayan oyuncu için başlangıç değerleri', () => {
-    expect(ratings.getOrDefault(GUILD_A, bracket.players.p1.id)).toEqual({
+    expect(ratings.getOrDefault(GUILD_A, p1.id)).toEqual({
       elo: STARTING_ELO,
       matchesPlayed: 0,
       wins: 0,
@@ -43,8 +43,7 @@ describe('ratingRepository.getOrDefault', () => {
 
   it('maç sonrası güncel ELO, sayaçlar ve sıralamadaki yer', () => {
     applyM1();
-    const { p1, p2 } = bracket.players;
-    expect(ratings.getOrDefault(GUILD_A, p1.id)).toEqual({
+    expect(ratings.getOrDefault(GUILD_A, p1.id, '1v1')).toEqual({
       elo: 1016,
       matchesPlayed: 1,
       wins: 1,
@@ -54,42 +53,52 @@ describe('ratingRepository.getOrDefault', () => {
     expect(ratings.getOrDefault(GUILD_A, p2.id)).toMatchObject({ elo: 984, losses: 1, rank: 2 });
   });
 
-  it('ELO sunucuya özeldir', () => {
+  it('ELO sunucuya ve moda özeldir', () => {
     applyM1();
-    expect(ratings.getOrDefault(GUILD_B, bracket.players.p1.id).elo).toBe(STARTING_ELO);
+    expect(ratings.getOrDefault(GUILD_B, p1.id).elo).toBe(STARTING_ELO);
+    expect(ratings.getOrDefault(GUILD_A, p1.id, '2v2')).toMatchObject({ elo: 1000, rank: null });
+  });
+
+  it('geçersiz modu reddeder', () => {
+    expect(() => ratings.getOrDefault(GUILD_A, p1.id, '3v3')).toThrow(/Geçersiz mod/);
+  });
+
+  it('current: K seçimi için ELO ve maç sayısı', () => {
+    expect(ratings.current(GUILD_A, p1.id, '1v1')).toEqual({ elo: 1000, matchesPlayed: 0 });
+    applyM1();
+    expect(ratings.current(GUILD_A, p1.id, '1v1')).toEqual({ elo: 1016, matchesPlayed: 1 });
   });
 });
 
 describe('ratingRepository.applyChange', () => {
-  it('geçmişe delta ile satır ekler', () => {
+  it('geçmişe mod ve eşleştirme maçıyla satır ekler', () => {
     applyM1();
-    const history = ratings.historyPage(GUILD_A, bracket.players.p1.id);
+    const history = ratings.historyPage(GUILD_A, p1.id, '1v1');
     expect(history.total).toBe(1);
     expect(history.items[0]).toMatchObject({
-      matchId: bracket.matches.m1,
-      tournamentName: 'Kupa 0',
+      mode: '1v1',
+      rankedMatchId: m1,
+      matchId: null,
       eloBefore: 1000,
       eloAfter: 1016,
       delta: 16,
       reason: 'mac',
       createdAt: T1,
     });
+    expect(ratings.historyPage(GUILD_A, p1.id, '2v2').total).toBe(0);
   });
 
   it('düzeltme: geri alma sayaçları düşürür, yeni sonuç ekler', () => {
     applyM1();
-    const { p1 } = bracket.players;
-    const matchId = bracket.matches.m1;
     ratings.applyChange(
       GUILD_A,
-      {
+      change({
         playerId: p1.id,
-        matchId,
         eloBefore: 1016,
         eloAfter: 1000,
         reason: 'duzeltme_geri_al',
         outcome: 'win',
-      },
+      }),
       T2,
     );
     expect(ratings.getOrDefault(GUILD_A, p1.id)).toMatchObject({
@@ -99,14 +108,7 @@ describe('ratingRepository.applyChange', () => {
     });
     ratings.applyChange(
       GUILD_A,
-      {
-        playerId: p1.id,
-        matchId,
-        eloBefore: 1000,
-        eloAfter: 984,
-        reason: 'duzeltme',
-        outcome: 'loss',
-      },
+      change({ playerId: p1.id, eloAfter: 984, reason: 'duzeltme', outcome: 'loss' }),
       T2,
     );
     expect(ratings.getOrDefault(GUILD_A, p1.id)).toMatchObject({
@@ -115,7 +117,7 @@ describe('ratingRepository.applyChange', () => {
       wins: 0,
       losses: 1,
     });
-    expect(ratings.historyPage(GUILD_A, p1.id).items.map((h) => h.reason)).toEqual([
+    expect(ratings.historyPage(GUILD_A, p1.id, '1v1').items.map((h) => h.reason)).toEqual([
       'duzeltme',
       'duzeltme_geri_al',
       'mac',
@@ -124,72 +126,58 @@ describe('ratingRepository.applyChange', () => {
 
   it('eloBefore güncel değerle uyuşmazsa hiçbir şey yazmaz', () => {
     applyM1();
-    const { p1 } = bracket.players;
     expect(() =>
-      ratings.applyChange(GUILD_A, {
-        playerId: p1.id,
-        matchId: bracket.matches.m1,
-        eloBefore: 1000, // güncel değer 1016
-        eloAfter: 1020,
-        reason: 'mac',
-        outcome: 'win',
-      }),
+      ratings.applyChange(GUILD_A, change({ playerId: p1.id, eloAfter: 1020, outcome: 'win' })),
     ).toThrow(/uyuşmazlığı/);
     expect(ratings.getOrDefault(GUILD_A, p1.id).elo).toBe(1016);
-    expect(ratings.historyPage(GUILD_A, p1.id).total).toBe(1);
+    expect(ratings.historyPage(GUILD_A, p1.id, '1v1').total).toBe(1);
   });
 
   it('ELO tabanın (100) altına yazılamaz', () => {
     expect(() =>
-      ratings.applyChange(GUILD_A, {
-        playerId: bracket.players.p1.id,
-        matchId: bracket.matches.m1,
-        eloBefore: 1000,
-        eloAfter: 99,
-        reason: 'mac',
-        outcome: 'loss',
-      }),
+      ratings.applyChange(GUILD_A, change({ playerId: p1.id, eloAfter: 99, outcome: 'loss' })),
     ).toThrow(/CHECK/);
+  });
+
+  it('değişim tam olarak bir maça bağlı olmalı', () => {
+    expect(() =>
+      ratings.applyChange(
+        GUILD_A,
+        change({ playerId: p1.id, rankedMatchId: undefined, eloAfter: 1016, outcome: 'win' }),
+      ),
+    ).toThrow(/tam olarak bir maça/);
   });
 });
 
 describe('ratingRepository.leaderboardPage', () => {
-  it('maç oynamış oyuncuları ELO sırasıyla, sıra numarasıyla döndürür', () => {
+  it('maç oynamış oyuncuları moddaki ELO sırasıyla, sıra numarasıyla döndürür', () => {
     applyM1();
-    const { p1, p2 } = bracket.players;
-    const board = ratings.leaderboardPage(GUILD_A);
+    const board = ratings.leaderboardPage(GUILD_A, '1v1');
     expect(board.total).toBe(2);
     expect(board.items).toEqual([
       expect.objectContaining({ rank: 1, playerId: p1.id, osuUsername: 'oyuncu1', elo: 1016 }),
       expect.objectContaining({ rank: 2, playerId: p2.id, elo: 984, losses: 1 }),
     ]);
-    expect(ratings.leaderboardPage(GUILD_B).total).toBe(0);
+    expect(ratings.leaderboardPage(GUILD_B, '1v1').total).toBe(0);
+    expect(ratings.leaderboardPage(GUILD_A, '2v2').total).toBe(0);
   });
 
   it('eşit ELO’da sıra numarası /profil ile aynıdır', () => {
-    const { p1, p2, p3, p4 } = bracket.players;
-    const { m1, m2 } = bracket.matches;
-    const apply = (playerId, matchId, eloAfter, outcome) =>
-      ratings.applyChange(GUILD_A, {
-        playerId,
-        matchId,
-        eloBefore: 1000,
-        eloAfter,
-        reason: 'mac',
-        outcome,
-      });
+    const m2 = seedRankedMatch(t, GUILD_A, '1v1', [[p3.id], [p4.id]]);
+    const apply = (playerId, rankedMatchId, eloAfter, outcome) =>
+      ratings.applyChange(GUILD_A, change({ playerId, rankedMatchId, eloAfter, outcome }));
     apply(p1.id, m1, 1016, 'win');
     apply(p2.id, m1, 984, 'loss');
     apply(p3.id, m2, 1016, 'win');
     apply(p4.id, m2, 984, 'loss');
 
-    const board = ratings.leaderboardPage(GUILD_A, { page: 1, pageSize: 2 });
+    const board = ratings.leaderboardPage(GUILD_A, '1v1', { page: 1, pageSize: 2 });
     expect(board.items.map((r) => r.rank)).toEqual([1, 2]);
     for (const row of [
       ...board.items,
-      ...ratings.leaderboardPage(GUILD_A, { page: 2, pageSize: 2 }).items,
+      ...ratings.leaderboardPage(GUILD_A, '1v1', { page: 2, pageSize: 2 }).items,
     ]) {
-      expect(ratings.getOrDefault(GUILD_A, row.playerId).rank).toBe(row.rank);
+      expect(ratings.getOrDefault(GUILD_A, row.playerId, '1v1').rank).toBe(row.rank);
     }
   });
 });

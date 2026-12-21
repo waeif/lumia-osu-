@@ -10,8 +10,10 @@ import { createMatchReportRepository } from './repositories/matchReportRepositor
 import { createMatchRepository } from './repositories/matchRepository.js';
 import { createParticipantRepository } from './repositories/participantRepository.js';
 import { createPlayerRepository } from './repositories/playerRepository.js';
+import { createRankedMatchRepository } from './repositories/rankedMatchRepository.js';
 import { createRatingRepository } from './repositories/ratingRepository.js';
 import { createTournamentRepository } from './repositories/tournamentRepository.js';
+import { createRankedTransactions } from './rankedTransactions.js';
 import { createTransactions } from './transactions.js';
 
 /**
@@ -27,9 +29,14 @@ export function createRepositories(db) {
     matches: createMatchRepository(db),
     matchReports: createMatchReportRepository(db),
     ratings: createRatingRepository(db),
+    rankedMatches: createRankedMatchRepository(db),
   };
-  // Çok tablolu işlemler (turnuvayı başlat, sonucu onayla) repository'leri kullanır.
-  return Object.freeze({ ...base, transactions: createTransactions(db, base) });
+  // Çok tablolu işlemler (turnuvayı başlat, sonucu onayla, eşleşme kaydı) repository'leri kullanır.
+  const transactions = Object.freeze({
+    ...createTransactions(db, base),
+    ...createRankedTransactions(db, base),
+  });
+  return Object.freeze({ ...base, transactions });
 }
 
 /** @typedef {ReturnType<typeof createRepositories>} Repositories */
