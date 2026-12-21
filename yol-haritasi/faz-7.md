@@ -1,4 +1,4 @@
-# Faz 7 — ELO Puanlama ve Eşleştirme Kuyruğu (1v1 / 2v2) ⬜
+# Faz 7 — ELO Puanlama ve Eşleştirme Kuyruğu (1v1 / 2v2) ✅ (Discord denemesi bekleniyor)
 
 **Hedef:** Oyuncuların Discord'dan `/eslestir` ile kuyruğa girip ELO'su yakın bir rakiple (1v1) veya takımla (2v2) otomatik eşleşmesi; maç sonucuna göre ELO'nun güncellenmesi ve sıralamanın gösterilmesi. Mantık RomAI'deki eşleştirmeye dayanır; kod Lumia kurallarıyla sıfırdan yazılır.
 **Ön koşullar:** Faz 6.
@@ -34,7 +34,7 @@
 - [x] `/kuyruk ayril` ve `/kuyruk durum`
 - [x] Eşleşme duyurusu: oyuncular, ELO'lar, mod; oyunculara bahsetme yalnızca eşleşen kişiler için (`allowedMentions.users`)
 - [x] Geçici sonuç yolu (lobi otomasyonu gelene kadar ve yedek olarak): `/mac sonuc <skor>` + rakip onayı → ELO
-- [ ] `/siralama [mod] [sayfa]`, `/gecmis [kullanici]`, `/profil` içine mod bazlı ELO, sıra ve kazanma oranı
+- [x] `/siralama [mod] [sayfa]`, `/gecmis [kullanici]`, `/profil` içine mod bazlı ELO, sıra ve kazanma oranı
 
 ## 4 İlke Kontrolü
 
@@ -45,7 +45,7 @@
 
 ## Kabul Kriterleri
 
-- [ ] Maç sonucuna göre oyuncu puanları güncelleniyor *(başarı ölçütü)*
-- [ ] İki oyuncu `/eslestir mod:1v1` yazınca ELO'ları yakınsa eşleşip duyuru alıyor
-- [ ] Eşit puanlı ve 10+ maç oynamış iki oyuncuda kazanan +16, kaybeden −16 alıyor (test)
-- [ ] 4 tek oyuncudan dengeli 2v2 takımları kuruluyor (test)
+- [x] Maç sonucuna göre oyuncu puanları güncelleniyor *(başarı ölçütü)* — `tests/services/rankedMatchService.test.js`, `tests/commands/mac.test.js`
+- [ ] İki oyuncu `/eslestir mod:1v1` yazınca ELO'ları yakınsa eşleşip duyuru alıyor — testte ✅ (`queueService`, `matchAnnouncer`); **gerçek Discord'da denenmedi**
+- [x] Eşit puanlı ve 10+ maç oynamış iki oyuncuda kazanan +16, kaybeden −16 alıyor (test) — `elo.test.js`, `mac.test.js`
+- [x] 4 tek oyuncudan dengeli 2v2 takımları kuruluyor (test) — `matchmaking.test.js`

@@ -121,7 +121,10 @@ describe('profileEmbed', () => {
     avatarUrl: 'https://a.ppy.sh/7562902',
     syncedAt: '2026-12-16T10:00:00.000Z',
     stale: false,
-    rating: { elo: 1180, matchesPlayed: 4, wins: 3, losses: 1, rank: 2 },
+    ratings: {
+      '1v1': { elo: 1180, matchesPlayed: 4, wins: 3, losses: 1, rank: 2 },
+      '2v2': { elo: 1000, matchesPlayed: 0, wins: 0, losses: 0, rank: null },
+    },
   };
 
   it('osu! pembesi, avatar, bayraklı bağlantı ve düzenli alanlar', () => {
@@ -129,13 +132,13 @@ describe('profileEmbed', () => {
     expect(embed.color).toBe(COLORS.osu);
     expect(embed.thumbnail.url).toBe(VIEW.avatarUrl);
     expect(embed.description).toContain('🇦🇺 [mrekk](https://osu.ppy.sh/users/7562902)');
-    expect(embed.fields.map((f) => f.value)).toEqual([
-      '#1',
-      '30.124 pp',
-      '1180 (sunucuda #2)',
-      '3 G / 1 M · %75',
+    expect(embed.fields.map((f) => [f.name, f.value])).toEqual([
+      ['🌍 Global rank', '#1'],
+      ['🎯 Performans', '30.124 pp'],
+      ['📈 ⚔️ 1v1 ELO', '**1180** · sunucuda #2 · 3 G / 1 M · %75 kazanma'],
+      ['📈 👥 2v2 ELO', '**1000** · henüz maç yok'],
     ]);
-    expect(embed.fields.slice(0, 3).every((f) => f.inline)).toBe(true);
+    expect(embed.fields.slice(0, 2).every((f) => f.inline)).toBe(true);
   });
 
   it('maçı olmayan ve rankı olmayan oyuncuyu yazıyla belirtir', () => {
@@ -143,14 +146,8 @@ describe('profileEmbed', () => {
       ...VIEW,
       osuRank: null,
       pp: null,
-      rating: { elo: 1000, matchesPlayed: 0, wins: 0, losses: 0, rank: null },
     }).data;
-    expect(embed.fields.map((f) => f.value)).toEqual([
-      'Rank yok',
-      'Bilinmiyor',
-      '1000',
-      'Henüz maç yok',
-    ]);
+    expect(embed.fields.map((f) => f.value).slice(0, 2)).toEqual(['Rank yok', 'Bilinmiyor']);
   });
 
   it('güncel olmayan veride uyarı ve son güncelleme zamanı gösterir', () => {
