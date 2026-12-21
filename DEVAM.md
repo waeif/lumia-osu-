@@ -1,16 +1,17 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 21.12.2026 · **Faz:** 7 ⬜ (plan onaylı, kod başlamadı) · Faz 6 ✅ (bot Discord'da açıldı, komutlar çalışıyor) · Dal: `claude/zealous-gates-si08nz` · 595 test
+**Tarih:** 21.12.2026 · **Faz:** 7 ✅ (kod + testler bitti, Discord denemesi bekleniyor) · Dal: `claude/zealous-gates-si08nz` · 707 test
 
-## Tamamlananlar
-- Faz 5: `/turnuva` komutları, ağaç, durum makinesi · Faz 6 görev 1: organizatör rolü kaldırıldı
-- Faz 6: `/eslesmeler` (▶ kendi maçı, sayfalı), `/sonuc bildir` (rakibe ✅ Onayla / ⚠️ İtiraz et, ters bildirim → itiraz), `/sonuc duzelt` (sebep + onay, itirazı da çözer), şampiyon duyurusu
-- Yeni: `services/matchResultService.js`, `transactions.reportMatchResult/disputeMatchResult`, `matches.listForResult`
+## Tamamlananlar (Faz 7, her görev ayrı commit)
+- Turnuva komutları kapalı: `TOURNAMENTS_ENABLED` (varsayılan false), komut dosyasında `feature = 'turnuva'`; kod/testler duruyor
+- Migration `002`: mod bazlı `player_ratings`/`rating_history`, `ranked_matches`, `ranked_match_players`, `guild_settings.matchmaking_channel_id`
+- `services/elo.js`, `services/matchmaking.js`, `services/queueService.js` (bellekte, 5 sn tarama), `services/rankedMatchService.js`
+- Komutlar: `/eslestir`, `/kuyruk durum|ayril`, `/mac sonuc` (✅ Onayla / ⚠️ İtiraz et), `/siralama`, `/gecmis`, `/ayarlar eslestirme-kanali`; `/profil` mod bazlı ELO
 
 ## Notlar
-- Skor maçtaki sırayla (`1. oyuncu-2. oyuncu`) · yönetici kendi maçında yönetici sayılmaz · `/sonuc onayla` yok (buton + yönetici bildirimi)
-- `npm run deploy-commands` ile `/eslesmeler` ve `/sonuc` Discord'a kaydedilmeli · osu! IRC: `node:net` (Faz 8)
+- `npm run deploy-commands` şart: `/turnuva`, `/eslesmeler`, `/sonuc` Discord'dan kalkar, yeni 6 komut eklenir
+- Bitmeyen maç için iptal/zaman aşımı yok (onaylanmayan maç oyuncuyu kilitler) → Faz 8–9'da lobi zaman aşımı ile çözülecek
 
 ## Sıradaki adım
-- **Karar:** turnuva yok, herkes `/eslestir` ile sıraya girer (RomAI). Turnuva komutları silinmez, kapatılır; ELO yalnızca eşleştirme maçlarından
-- Faz 7 ilk görev: turnuva komutlarını kapat → migration `002` → ELO · Açık: zorunlu kapsamdaki turnuva öğretmene sorulacak
+- Discord'da dene: iki hesapla `/eslestir mod:1v1` → duyuru → `/mac sonuc 3-1` → Onayla → `/siralama`
+- Faz 8 (mappool + osu! IRC lobisi) · Açık: zorunlu kapsamdaki turnuva maddeleri öğretmene sorulacak
