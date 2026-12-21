@@ -66,6 +66,8 @@ Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, f
 | `/kuyruk durum` | — | Kuyruktaysan bekleme süresi, aralık, bekleyenler, ❌ butonu; değilsen bitmemiş maçın ve sunucudaki kuyruk sayıları | 🔒 | — |
 | `/kuyruk ayril` | — | Kendini kuyruktan çıkarır (başkasını çıkaramazsın) | 🔒 | — |
 
+**Eşleşme duyurusu** (📢, `lib/matchAnnouncer.js`): `/ayarlar eslestirme-kanali` kanalına, ayar yoksa son kuyruğa girenin kanalına. Mod rozeti, oyuncular ve ELO'ları; yalnızca eşleşen kişiler etiketlenir (`allowedMentions: { parse: [], users }`).
+
 Kurallar: [puanlama.md](puanlama.md#eşleştirme-kuralları-srcservicesmatchmakingjs). Kuyruk bellekte tutulur; bot yeniden başlarsa boşalır (yanıtlarda söylenir).
 
 ## /siralama ve /gecmis

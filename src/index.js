@@ -12,6 +12,7 @@ import { handleCommand } from './interactions/commandHandler.js';
 import { handleModal } from './interactions/modalHandler.js';
 import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
+import { createMatchAnnouncer } from './lib/matchAnnouncer.js';
 import { createAccountService } from './services/accountService.js';
 import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
@@ -53,8 +54,12 @@ const osuApi = createOsuApi({
   clientSecret: config.osuClientSecret,
 });
 
-// Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır.
-const queue = createQueueService({ repos: database.repos });
+// Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır. Duyuru, Discord istemcisi
+// hazır olduktan sonra (tarama ClientReady'de başlar) gönderilir.
+const queue = createQueueService({
+  repos: database.repos,
+  onMatch: (event) => announceMatch(event),
+});
 
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
@@ -77,6 +82,8 @@ const client = new Client({
   // Güvenli varsayılan: bot hiçbir mesajda @everyone/@here/rol/kişi bahsetmesini tetiklemez.
   allowedMentions: { parse: [] },
 });
+
+const announceMatch = createMatchAnnouncer({ client, repos: database.repos });
 
 client.once(Events.ClientReady, (readyClient) => {
   logger.info(
