@@ -3,8 +3,9 @@
  * başarısız olursa (hata fırlatılırsa) hiçbir değişiklik kalmaz — yarım başlamış turnuva
  * veya kazananı sonraki tura yazılmamış maç oluşmaz.
  *
- * Bu fonksiyonlar iş kuralı HESAPLAMAZ: eşleşme ağacı (Faz 6) ve ELO değişimleri (Faz 7)
- * servis katmanında saf fonksiyonlarla hesaplanır ve buraya hazır verilir. Burada yalnızca
+ * Bu fonksiyonlar iş kuralı HESAPLAMAZ: eşleşme ağacı (Faz 6) servis katmanında saf
+ * fonksiyonlarla hesaplanır ve buraya hazır verilir. Turnuva maçları ELO'yu etkilemez (Faz 7
+ * kararı); eşleştirme maçlarının ELO'su `rankedTransactions.js` içindedir. Burada yalnızca
  * verinin tutarlılığı denetlenir ve kaydedilir.
  *
  * Dönüş biçimi: beklenen durumlar (ör. turnuvayı başkası önce başlattı) `{ ok: false, reason }`
@@ -44,7 +45,6 @@
  * @property {string} actorId Onaylayan/düzelten kişi
  * @property {number | null} [reportId] Kabul edilen bildirim (varsa)
  * @property {string | null} [reason] Düzeltme sebebi (denetim kaydına yazılır)
- * @property {import('./repositories/ratingRepository.js').RatingChange[]} [ratingChanges] Faz 7 doldurur
  * @property {string} [now]
  */
 
@@ -280,6 +280,9 @@ export function createTransactions(db, repos) {
   function confirmMatchResultTx(guildId, input) {
     const { matchId, winnerId, player1Score, player2Score, status, actorId } = input;
     const now = input.now ?? new Date().toISOString();
+    if (input.ratingChanges !== undefined) {
+      throw new Error("Turnuva maçı ELO'yu etkilemez; ratingChanges verilemez");
+    }
 
     const match = selectMatchForResult.get(guildId, matchId);
     if (!match) return { ok: false, reason: 'mac_bulunamadi' };
@@ -362,13 +365,7 @@ export function createTransactions(db, repos) {
       updateChampion.run({ guildId, tournamentId: match.tournamentId, winnerId });
     }
 
-    // 4) ELO (Faz 7): eloBefore güncel değerle uyuşmazsa hata → her şey geri alınır.
-    for (const change of input.ratingChanges ?? []) {
-      if (change.matchId !== matchId) throw new Error('ELO değişimi başka bir maça ait');
-      repos.ratings.applyChange(guildId, change, now);
-    }
-
-    // 5) Denetim kaydı
+    // 4) Denetim kaydı (turnuva maçı ELO'yu etkilemez: Faz 7 kararı)
     repos.audit.log({
       guildId,
       actorId,
@@ -630,7 +627,7 @@ export function createTransactions(db, repos) {
 
     /**
      * Maç sonucunu kesinleştirir veya düzeltir: sonuç, bildirimler, kazananın sonraki maça
-     * geçmesi (final ise turnuvanın tamamlanması), ELO ve denetim kaydı.
+     * geçmesi (final ise turnuvanın tamamlanması) ve denetim kaydı. ELO değişmez.
      * Düzeltme yalnızca kazananın sonraki maçı hâlâ `bekliyor` ise yapılabilir.
      * @param {string} guildId
      * @param {ConfirmResultInput} input

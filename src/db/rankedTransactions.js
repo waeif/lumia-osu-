@@ -19,6 +19,18 @@ const TEAM_SIZE = Object.freeze({ '1v1': 1, '2v2': 2 });
  */
 
 /**
+ * @typedef {object} CompleteRankedMatchInput
+ * @property {number} matchId
+ * @property {1 | 2} winnerTeam
+ * @property {number} team1Score
+ * @property {number} team2Score
+ * @property {string} actorId Sonucu kesinleştiren kişi (onaylayan rakip) veya SYSTEM_ACTOR
+ * @property {import('./repositories/ratingRepository.js').RatingChange[]} ratingChanges Maçtaki
+ *   HER oyuncu için bir değişim (servis katmanında `services/elo.js` ile hesaplanır)
+ * @property {string} [now]
+ */
+
+/**
  * @param {import('better-sqlite3').Database} db
  * @param {Omit<import('./index.js').Repositories, 'transactions'>} repos
  */
@@ -77,7 +89,90 @@ export function createRankedTransactions(db, repos) {
     return { ok: true, matchId };
   }
 
+  const finishMatch = db.prepare(`
+    UPDATE ranked_matches
+       SET status = 'tamamlandi', winner_team = @winnerTeam,
+           team1_score = @team1Score, team2_score = @team2Score,
+           confirmed_by = @actorId, finished_at = @now,
+           reported_by = NULL, reported_team = NULL, reported_team1_score = NULL,
+           reported_team2_score = NULL, reported_at = NULL
+     WHERE guild_id = @guildId AND id = @matchId AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+
+  /**
+   * @param {string} guildId
+   * @param {CompleteRankedMatchInput} input
+   * @returns {{ ok: true } | { ok: false, reason: 'mac_bulunamadi' | 'durum_uygun_degil' }}
+   */
+  function completeRankedMatchTx(guildId, input) {
+    const { matchId, winnerTeam, team1Score, team2Score, actorId, ratingChanges } = input;
+    const now = input.now ?? new Date().toISOString();
+
+    const match = repos.rankedMatches.findById(guildId, matchId);
+    if (!match) return { ok: false, reason: 'mac_bulunamadi' };
+    if (match.status !== 'lobi_bekliyor' && match.status !== 'devam_ediyor') {
+      return { ok: false, reason: 'durum_uygun_degil' };
+    }
+    const [winnerScore, loserScore] =
+      winnerTeam === 1 ? [team1Score, team2Score] : [team2Score, team1Score];
+    if (!(winnerTeam === 1 || winnerTeam === 2) || !(winnerScore > loserScore && loserScore >= 0)) {
+      throw new Error('Kazanan takımın skoru büyük olmalı');
+    }
+
+    // ELO değişimleri tam olarak maçtaki oyuncular için, maçın modunda ve doğru sonuçla olmalı.
+    const teamOf = new Map(match.players.map((p) => [p.playerId, p.team]));
+    if (
+      ratingChanges.length !== teamOf.size ||
+      new Set(ratingChanges.map((c) => c.playerId)).size !== teamOf.size
+    ) {
+      throw new Error('ELO değişimleri maçtaki her oyuncu için bir kez olmalı');
+    }
+    for (const change of ratingChanges) {
+      const team = teamOf.get(change.playerId);
+      if (team === undefined) throw new Error('ELO değişimi maçta olmayan bir oyuncuya ait');
+      if (change.rankedMatchId !== matchId || change.matchId !== undefined) {
+        throw new Error('ELO değişimi başka bir maça ait');
+      }
+      if (change.mode !== match.mode || change.reason !== 'mac') {
+        throw new Error('ELO değişiminin modu veya nedeni maça uymuyor');
+      }
+      if (change.outcome !== (team === winnerTeam ? 'win' : 'loss')) {
+        throw new Error('ELO değişiminin sonucu kazanan takıma uymuyor');
+      }
+    }
+
+    // 1) Maç sonucu (bekleyen bildirim temizlenir)
+    if (
+      finishMatch.run({ guildId, matchId, winnerTeam, team1Score, team2Score, actorId, now })
+        .changes !== 1
+    ) {
+      return { ok: false, reason: 'durum_uygun_degil' };
+    }
+    // 2) ELO + geçmiş: eloBefore güncel değerle uyuşmazsa hata → her şey geri alınır.
+    for (const change of ratingChanges) repos.ratings.applyChange(guildId, change, now);
+
+    // 3) Denetim kaydı
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'eslesme_sonuc',
+      targetType: 'ranked_match',
+      targetId: matchId,
+      details: {
+        mode: match.mode,
+        winnerTeam,
+        score: `${team1Score}-${team2Score}`,
+        elo: ratingChanges.map((c) => ({
+          playerId: c.playerId,
+          from: c.eloBefore,
+          to: c.eloAfter,
+        })),
+      },
+    });
+    return { ok: true };
+  }
+
   const createRankedMatch = db.transaction(createRankedMatchTx);
+  const completeRankedMatch = db.transaction(completeRankedMatchTx);
 
   return {
     /**
@@ -89,6 +184,17 @@ export function createRankedTransactions(db, repos) {
      */
     createRankedMatch(guildId, input) {
       return createRankedMatch.immediate(guildId, input);
+    },
+
+    /**
+     * Eşleştirme maçının sonucunu kesinleştirir: maç `tamamlandi`, tüm oyuncuların ELO'su ve
+     * `rating_history` satırları, denetim kaydı — hepsi aynı transaction'da.
+     * Başarısızlık nedenleri: `mac_bulunamadi`, `durum_uygun_degil` (maç bitmiş/iptal edilmiş).
+     * @param {string} guildId
+     * @param {CompleteRankedMatchInput} input
+     */
+    completeRankedMatch(guildId, input) {
+      return completeRankedMatch.immediate(guildId, input);
     },
   };
 }
