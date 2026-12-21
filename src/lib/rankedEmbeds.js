@@ -112,3 +112,36 @@ export function notQueuedEmbed({ activeMatch, counts }) {
     fields,
   });
 }
+
+/** @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match @param {1 | 2} team */
+const teamAverage = (match, team) => {
+  const members = match.players.filter((p) => p.team === team);
+  return Math.round(members.reduce((sum, p) => sum + p.eloBefore, 0) / members.length);
+};
+
+/**
+ * Eşleşme duyurusu (kanala): mod rozeti, takımlar ve ELO'lar, bir sonraki adım.
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match
+ */
+export function matchFoundEmbed(match) {
+  const teamField = (team) => ({
+    name:
+      match.mode === '1v1'
+        ? `${team}. oyuncu`
+        : `${team}. takım (ort. ${teamAverage(match, team)})`,
+    value: match.players
+      .filter((p) => p.team === team)
+      .map((p) => `<@${p.discordId}> · ${playerName(p)} · ${EMOJI.elo} ${p.eloBefore}`)
+      .join('\n'),
+    inline: true,
+  });
+  return createEmbed({
+    color: COLORS.info,
+    title: `${EMOJI.match} Eşleşme bulundu · ${MODE_BADGES[match.mode]}`,
+    description: [
+      `Maç **#${match.id}** · Durum: ${RANKED_STATUS_LABELS[match.status]}`,
+      'Maçı osu!’da oynayın; bitince bir oyuncu sonucu `/mac sonuc` ile bildirsin, rakip onaylasın.',
+    ].join('\n'),
+    fields: [teamField(1), teamField(2)],
+  });
+}
