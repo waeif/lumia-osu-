@@ -168,7 +168,7 @@ export function createQueueService({ repos, onMatch, now = Date.now, logger = de
       if (repos.rankedMatches.findActiveOfPlayer(guildId, player.id)) {
         throw new UserError(
           'Bitmemiş bir maçın var; maçtayken kuyruğa giremezsin.',
-          'Maçın bitince sonucu `/mac sonuc` ile bildir, sonra tekrar `/eslestir` yaz.',
+          'Maçın bitince sonucu `/mac sonuc` ile bildir (oynanmayacaksa iki takım `/mac iptal` ile iptal eder), sonra tekrar `/eslestir` yaz.',
         );
       }
 

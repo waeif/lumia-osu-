@@ -6,7 +6,7 @@
  * Gönderilemezse maç geçerli kalır (oyuncular `/kuyruk durum` ile görür); yalnızca günlüğe yazılır.
  */
 import { logger as defaultLogger } from './logger.js';
-import { matchFoundEmbed } from './rankedEmbeds.js';
+import { matchFoundEmbed, rankedCancelledEmbed } from './rankedEmbeds.js';
 
 /**
  * Duyurunun mesaj içeriği: yalnızca eşleşen kişileri etiketler.
@@ -50,6 +50,37 @@ export function createMatchAnnouncer({ client, repos, logger = defaultLogger }) 
       repos.rankedMatches.setAnnouncement(guildId, matchId, channelId, message.id);
     } catch (error) {
       logger.warn({ err: error, guildId, matchId, channelId }, 'Eşleşme duyurusu gönderilemedi');
+    }
+  };
+}
+
+/**
+ * Zaman aşımıyla iptal edilen maçın duyurusu: eşleşme duyurusunun kanalına (yoksa sessizce
+ * yalnızca günlüğe). Yalnızca maçın oyuncuları etiketlenir; başka sunucunun kanalına yazılmaz.
+ * @param {object} deps
+ * @param {{ channels: { fetch: (id: string) => Promise<any> } }} deps.client
+ * @param {import('pino').Logger} [deps.logger]
+ * @returns {(match: import('../db/repositories/rankedMatchRepository.js').RankedMatch) => Promise<void>}
+ */
+export function createCancelAnnouncer({ client, logger = defaultLogger }) {
+  return async (match) => {
+    const channelId = match.announcementChannelId;
+    if (!channelId) return;
+    try {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel || channel.guildId !== match.guildId || typeof channel.send !== 'function')
+        return;
+      const users = match.players.map((p) => p.discordId);
+      await channel.send({
+        content: users.map((id) => `<@${id}>`).join(' '),
+        embeds: [rankedCancelledEmbed(match)],
+        allowedMentions: { parse: [], users },
+      });
+    } catch (error) {
+      logger.warn(
+        { err: error, guildId: match.guildId, matchId: match.id },
+        'İptal duyurusu gönderilemedi',
+      );
     }
   };
 }

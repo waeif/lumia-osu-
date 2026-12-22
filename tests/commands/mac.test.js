@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-function fakeInteraction({ userId, skor = '3-1', customId = null }) {
+function fakeInteraction({ userId, skor = '3-1', customId = null, sub = 'sonuc' }) {
   const interaction = {
     commandName: 'mac',
     customId,
@@ -38,7 +38,7 @@ function fakeInteraction({ userId, skor = '3-1', customId = null }) {
     member: { permissions: '0' },
     deferred: false,
     replied: false,
-    options: { getString: () => skor },
+    options: { getString: () => skor, getSubcommand: () => sub },
     reply: vi.fn(async () => {
       interaction.replied = true;
     }),
@@ -121,5 +121,51 @@ describe('/mac sonuc', () => {
     const payload = await reportAs(p1, 'üç-bir');
     expect(payload.flags).toBe(MessageFlags.Ephemeral);
     expect(payload.embeds[0].data.description).toContain('`skor`');
+  });
+});
+
+describe('/mac iptal', () => {
+  it('Discord tanımı: iptal alt komutu', () => {
+    expect(data.toJSON().options.map((o) => o.name)).toEqual(['sonuc', 'iptal']);
+  });
+
+  it('istek kanala: yalnızca rakip etiketlenir, 🗑️ İptali onayla; rakip basınca iptal', async () => {
+    const request = fakeInteraction({ userId: p1.discordId, sub: 'iptal' });
+    await handleCommand(request, commands, ctx, quietLogger());
+    const payload = request.reply.mock.calls[0][0];
+    expect(payload.flags).toBeUndefined();
+    expect(payload.allowedMentions).toEqual({ parse: [], users: [p2.discordId] });
+    expect(payload.embeds[0].data.title).toBe('🗑️ İptal istendi · ⚔️ 1v1');
+    expect(payload.embeds[0].data.description).toContain('ELO değişmez');
+    const button = payload.components[0].components[0].data;
+    expect(button).toMatchObject({ style: ButtonStyle.Danger, label: 'İptali onayla' });
+
+    // İsteyen kendi isteğini onaylayamaz (gizli hata)
+    const self = fakeInteraction({ userId: p1.discordId, customId: button.custom_id });
+    await handleButton(self, commands, ctx, quietLogger());
+    expect(self.reply.mock.calls[0][0].flags).toBe(MessageFlags.Ephemeral);
+
+    const press = fakeInteraction({ userId: p2.discordId, customId: button.custom_id });
+    await handleButton(press, commands, ctx, quietLogger());
+    const update = press.update.mock.calls[0][0];
+    expect(update.components).toEqual([]);
+    expect(update.embeds[0].data.color).toBe(COLORS.error);
+    expect(update.embeds[0].data.description).toContain('ELO değişmedi');
+    expect(t.repos.rankedMatches.findById(GUILD_A, matchId).status).toBe('iptal');
+  });
+
+  it('rakip de /mac iptal yazarsa maç hemen iptal edilir ve iki oyuncu etiketlenir', async () => {
+    await handleCommand(
+      fakeInteraction({ userId: p1.discordId, sub: 'iptal' }),
+      commands,
+      ctx,
+      quietLogger(),
+    );
+    const second = fakeInteraction({ userId: p2.discordId, sub: 'iptal' });
+    await handleCommand(second, commands, ctx, quietLogger());
+    const payload = second.reply.mock.calls[0][0];
+    expect(payload.allowedMentions.users.sort()).toEqual([p1.discordId, p2.discordId].sort());
+    expect(payload.embeds[0].data.title).toContain('İptal');
+    expect(payload.components).toBeUndefined();
   });
 });

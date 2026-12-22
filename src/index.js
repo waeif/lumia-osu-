@@ -12,7 +12,7 @@ import { handleCommand } from './interactions/commandHandler.js';
 import { handleModal } from './interactions/modalHandler.js';
 import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
-import { createMatchAnnouncer } from './lib/matchAnnouncer.js';
+import { createCancelAnnouncer, createMatchAnnouncer } from './lib/matchAnnouncer.js';
 import { createAccountService } from './services/accountService.js';
 import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
@@ -61,6 +61,8 @@ const queue = createQueueService({
   onMatch: (event) => announceMatch(event),
 });
 
+const ranked = createRankedMatchService({ repos: database.repos });
+
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
   repos: database.repos,
@@ -69,7 +71,7 @@ const commandContext = Object.freeze({
   profiles: createProfileService({ repos: database.repos, osuApi }),
   tournaments: createTournamentService({ repos: database.repos, osuApi }),
   results: createMatchResultService({ repos: database.repos }),
-  ranked: createRankedMatchService({ repos: database.repos }),
+  ranked,
   queue,
 });
 
@@ -84,6 +86,22 @@ const client = new Client({
 });
 
 const announceMatch = createMatchAnnouncer({ client, repos: database.repos });
+const announceCancel = createCancelAnnouncer({ client });
+
+/** 24 saatte sonuçlanmayan maçlar bu aralıkla taranıp iptal edilir (ELO değişmez). */
+const EXPIRY_SCAN_MS = 10 * 60_000;
+/** @type {ReturnType<typeof setInterval> | null} */
+let expiryTimer = null;
+async function expireStaleMatches() {
+  try {
+    for (const match of ranked.expireStale()) {
+      logger.info({ guildId: match.guildId, matchId: match.id }, 'Maç zaman aşımıyla iptal edildi');
+      await announceCancel(match);
+    }
+  } catch (error) {
+    logger.error({ err: error }, 'Zaman aşımı taraması başarısız');
+  }
+}
 
 client.once(Events.ClientReady, (readyClient) => {
   logger.info(
@@ -91,6 +109,9 @@ client.once(Events.ClientReady, (readyClient) => {
     'Lumia çevrimiçi',
   );
   queue.start();
+  void expireStaleMatches();
+  expiryTimer = setInterval(() => void expireStaleMatches(), EXPIRY_SCAN_MS);
+  expiryTimer.unref?.();
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -117,6 +138,7 @@ process.on('unhandledRejection', (reason) => {
 async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
   queue.stop();
+  if (expiryTimer) clearInterval(expiryTimer);
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
   database.close();

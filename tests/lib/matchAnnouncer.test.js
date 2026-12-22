@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildMatchAnnouncement, createMatchAnnouncer } from '../../src/lib/matchAnnouncer.js';
+import {
+  buildMatchAnnouncement,
+  createCancelAnnouncer,
+  createMatchAnnouncer,
+} from '../../src/lib/matchAnnouncer.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
 
@@ -98,5 +102,40 @@ describe('createMatchAnnouncer', () => {
     client.channels.fetch.mockRejectedValueOnce(new Error('Missing Access'));
     await expect(announce(event(id, [players[0], players[1]]))).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('createCancelAnnouncer (24 saat zaman aşımı)', () => {
+  const cancelled = (guildId = GUILD_A) => {
+    const id = seedRankedMatch(t, GUILD_A, '1v1', [[players[0].id], [players[1].id]]);
+    t.repos.rankedMatches.setAnnouncement(GUILD_A, id, CHANNEL, '500000000000000009');
+    t.repos.transactions.cancelRankedMatch(GUILD_A, {
+      matchId: id,
+      reason: '24 saat içinde sonuçlanmadı.',
+      actorId: 'lumia',
+    });
+    return { ...t.repos.rankedMatches.findById(GUILD_A, id), guildId };
+  };
+
+  it('duyuru kanalına sebep ve "ELO değişmedi"; yalnızca oyuncular etiketlenir', async () => {
+    await createCancelAnnouncer({ client, logger })(cancelled());
+    expect(sent).toHaveLength(1);
+    const { payload } = sent[0];
+    expect(payload.allowedMentions).toEqual({
+      parse: [],
+      users: [players[0].discordId, players[1].discordId],
+    });
+    expect(payload.embeds[0].data.description).toContain('24 saat içinde sonuçlanmadı.');
+    expect(payload.embeds[0].data.description).toContain('ELO değişmedi');
+  });
+
+  it('kanal başka sunucudaysa yazılmaz; gönderim hatası botu çökertmez', async () => {
+    await createCancelAnnouncer({ client, logger })(cancelled(GUILD_B));
+    expect(sent).toHaveLength(0);
+    client.channels.fetch = vi.fn(async () => {
+      throw new Error('Missing Access');
+    });
+    await expect(createCancelAnnouncer({ client, logger })(cancelled())).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalled();
   });
 });

@@ -2,8 +2,22 @@
  * Eşleştirme maçı sonucu (Faz 7): ELO hesaplanır (`elo.js`) ve maç sonucu ile birlikte tek
  * transaction'da kaydedilir. Discord'dan bağımsızdır; komutlar ve (Faz 9'da) osu! lobisi kullanır.
  */
+import { CONFIRM_TIMEOUT_MS } from '../lib/constants.js';
 import { UserError } from '../lib/errors.js';
+import { SYSTEM_ACTOR } from '../db/rankedTransactions.js';
 import { rateTeams } from './elo.js';
+
+/** Bu süre içinde sonuçlanmayan maç otomatik iptal edilir (oyuncular kilitli kalmasın). */
+export const MATCH_EXPIRY_MS = 24 * 60 * 60_000;
+
+/** İptal isteğinin geçerlilik süresi: rakip takım bu sürede onaylamazsa istek düşer. */
+export const CANCEL_REQUEST_TTL_MS = CONFIRM_TIMEOUT_MS;
+
+/** İptal sebepleri (veritabanına ve kanala yazılan metin). */
+export const CANCEL_REASONS = Object.freeze({
+  agreed: 'İki takım da iptali onayladı.',
+  expired: '24 saat içinde sonuçlanmadı.',
+});
 
 /**
  * Bitmiş/iptal edilmiş maç için kullanıcı hatası.
@@ -97,6 +111,20 @@ export function parseReportKey(raw) {
   return match ? { matchId: Number(match[1]), stamp: match[2] } : null;
 }
 
+/**
+ * İptal isteği butonunun kimliği: maç + isteğin zamanı (ms, 36 tabanında).
+ * @param {number} matchId
+ * @param {number} requestedAt ms
+ */
+export const cancelKey = (matchId, requestedAt) => `${matchId}-${requestedAt.toString(36)}`;
+
+/** @returns {UserError} */
+const staleCancel = () =>
+  new UserError(
+    'Bu iptal isteği artık geçerli değil (süresi doldu veya maç değişti).',
+    'Maç hâlâ sürüyorsa iptal için `/mac iptal` komutunu tekrar kullan.',
+  );
+
 /** @returns {UserError} */
 const staleReport = () =>
   new UserError(
@@ -110,6 +138,39 @@ const staleReport = () =>
  * @param {() => number} [deps.now]
  */
 export function createRankedMatchService({ repos, now = Date.now }) {
+  /**
+   * Bekleyen iptal istekleri (bellekte; bot yeniden başlarsa düşer, oyuncu tekrar ister).
+   * @type {Map<string, { matchId: number, team: 1 | 2, discordId: string, at: number }>}
+   *   anahtar: `${guildId}:${matchId}`
+   */
+  const cancelRequests = new Map();
+
+  /** Süresi dolmuş istekleri siler. */
+  function pruneCancelRequests() {
+    for (const [k, request] of cancelRequests) {
+      if (now() - request.at > CANCEL_REQUEST_TTL_MS) cancelRequests.delete(k);
+    }
+  }
+
+  /**
+   * Maçı iptal eder (ELO değişmez) ve güncel kaydı döndürür.
+   * @param {string} guildId
+   * @param {number} matchId
+   * @param {string} reason
+   * @param {string} actorId
+   */
+  function cancelMatch(guildId, matchId, reason, actorId) {
+    const result = repos.transactions.cancelRankedMatch(guildId, {
+      matchId,
+      reason,
+      actorId,
+      now: new Date(now()).toISOString(),
+    });
+    cancelRequests.delete(`${guildId}:${matchId}`);
+    if (!result.ok) throw matchNotActive();
+    return repos.rankedMatches.findById(guildId, matchId);
+  }
+
   /**
    * Butondaki bildirimi okur ve basan kişinin rakip takımda olduğunu doğrular.
    * @param {string} guildId
@@ -258,6 +319,110 @@ export function createRankedMatchService({ repos, now = Date.now }) {
         team2Score: match.reportedTeam2Score,
         actorId: discordId,
       });
+    },
+
+    /**
+     * `/mac iptal`: oyuncu kendi bitmemiş maçının iptalini ister. Rakip takımın geçerli bir isteği
+     * zaten varsa iki takım anlaşmış sayılır ve maç hemen iptal edilir (ELO değişmez).
+     * @param {{ guildId: string, discordId: string }} input
+     * @returns {{ kind: 'requested', match: import('../db/repositories/rankedMatchRepository.js').RankedMatch, key: string, team: 1 | 2, expiresAt: number }
+     *   | { kind: 'cancelled', match: import('../db/repositories/rankedMatchRepository.js').RankedMatch }}
+     * @throws {UserError}
+     */
+    requestCancel({ guildId, discordId }) {
+      const player = repos.players.findByDiscordId(discordId);
+      const match = player && repos.rankedMatches.findActiveOfPlayer(guildId, player.id);
+      if (!match) {
+        throw new UserError(
+          'Bu sunucuda iptal edilecek bir maçın yok.',
+          'Durumunu `/kuyruk durum` ile görebilirsin.',
+        );
+      }
+      const team = /** @type {1 | 2} */ (match.players.find((p) => p.playerId === player.id).team);
+      pruneCancelRequests();
+      const mapKey = `${guildId}:${match.id}`;
+      const pending = cancelRequests.get(mapKey);
+      if (pending && pending.team !== team) {
+        return {
+          kind: 'cancelled',
+          match: cancelMatch(guildId, match.id, CANCEL_REASONS.agreed, discordId),
+        };
+      }
+      if (pending) {
+        throw new UserError(
+          'Takımın bu maçın iptalini zaten istedi.',
+          'Rakip takımın 🗑️ İptali onayla butonuna basmasını bekle.',
+        );
+      }
+      const at = now();
+      cancelRequests.set(mapKey, { matchId: match.id, team, discordId, at });
+      repos.audit.log({
+        guildId,
+        actorId: discordId,
+        action: 'eslesme_iptal_iste',
+        targetType: 'ranked_match',
+        targetId: match.id,
+        details: { team },
+      });
+      return {
+        kind: 'requested',
+        match,
+        key: cancelKey(match.id, at),
+        team,
+        expiresAt: at + CANCEL_REQUEST_TTL_MS,
+      };
+    },
+
+    /**
+     * 🗑️ İptali onayla (rakip takımdan biri): istek bellekten yeniden okunur, buton kimliğine
+     * güvenilmez. Maç iptal edilir; ELO değişmez.
+     * @param {{ guildId: string, key: string | null, discordId: string }} input
+     */
+    confirmCancel({ guildId, key, discordId }) {
+      const parsed = parseReportKey(key);
+      if (!parsed) throw staleCancel();
+      pruneCancelRequests();
+      const pending = cancelRequests.get(`${guildId}:${parsed.matchId}`);
+      if (!pending || cancelKey(pending.matchId, pending.at) !== key) throw staleCancel();
+      const match = repos.rankedMatches.findById(guildId, parsed.matchId);
+      if (!match) throw staleCancel();
+      if (match.status !== 'lobi_bekliyor' && match.status !== 'devam_ediyor')
+        throw matchNotActive();
+      const responder = match.players.find((p) => p.discordId === discordId);
+      if (!responder) {
+        throw new UserError(
+          'Bu maçta oynamadığın için iptali onaylayamazsın.',
+          'Yalnızca rakip takımdaki oyuncular iptali onaylayabilir.',
+        );
+      }
+      if (responder.team === pending.team) {
+        throw new UserError(
+          'İptali senin takımın istedi; rakip takımın onayı bekleniyor.',
+          'Rakibin 🗑️ İptali onayla butonuna basınca maç iptal edilir.',
+        );
+      }
+      return { match: cancelMatch(guildId, match.id, CANCEL_REASONS.agreed, discordId) };
+    },
+
+    /**
+     * Zaman aşımı: `MATCH_EXPIRY_MS` içinde sonuçlanmayan tüm maçları (tüm sunucular) iptal eder.
+     * ELO değişmez. Periyodik olarak çağrılır (index.js).
+     * @returns {import('../db/repositories/rankedMatchRepository.js').RankedMatch[]} İptal edilenler
+     */
+    expireStale() {
+      const before = new Date(now() - MATCH_EXPIRY_MS).toISOString();
+      const cancelled = [];
+      for (const { guildId, id } of repos.rankedMatches.staleActive(before)) {
+        const result = repos.transactions.cancelRankedMatch(guildId, {
+          matchId: id,
+          reason: CANCEL_REASONS.expired,
+          actorId: SYSTEM_ACTOR,
+          now: new Date(now()).toISOString(),
+        });
+        cancelRequests.delete(`${guildId}:${id}`);
+        if (result.ok) cancelled.push(repos.rankedMatches.findById(guildId, id));
+      }
+      return cancelled;
     },
 
     /**

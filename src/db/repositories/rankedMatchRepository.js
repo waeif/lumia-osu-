@@ -137,6 +137,12 @@ export function createRankedMatchRepository(db) {
            reported_team2_score = NULL, reported_at = NULL
      WHERE guild_id = @guildId AND id = @id AND reported_at = @reportedAt
        AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+  // Zaman aşımı taraması (tüm sunucular): bu andan önce kurulmuş, hâlâ bitmemiş maçlar.
+  const selectStaleActive = db.prepare(`
+    SELECT guild_id AS guildId, id
+      FROM ranked_matches
+     WHERE status IN ('lobi_bekliyor', 'devam_ediyor') AND created_at < ?
+     ORDER BY id`);
   const selectHistory = db.prepare(`
     SELECT m.id AS rankedMatchId,
            m.mode,
@@ -238,6 +244,15 @@ export function createRankedMatchRepository(db) {
      */
     clearReport(guildId, id, reportedAt) {
       return clearReportStmt.run({ guildId, id, reportedAt }).changes === 1;
+    },
+
+    /**
+     * Verilen andan önce kurulmuş ve hâlâ bitmemiş maçlar (tüm sunucular; zaman aşımı taraması).
+     * @param {string} before ISO 8601
+     * @returns {{ guildId: string, id: number }[]}
+     */
+    staleActive(before) {
+      return selectStaleActive.all(before);
     },
 
     /**

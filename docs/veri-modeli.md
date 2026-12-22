@@ -183,9 +183,11 @@ stateDiagram-v2
     lobi_bekliyor --> devam_ediyor: osu! lobisi açıldı (Faz 8)
     lobi_bekliyor --> tamamlandi: sonuç onaylandı (/mac sonuc + rakip onayı)
     devam_ediyor --> tamamlandi: sonuç onaylandı / osu!'dan okundu (Faz 9)
-    lobi_bekliyor --> iptal
-    devam_ediyor --> iptal
+    lobi_bekliyor --> iptal: iki takım /mac iptal · 24 saat zaman aşımı
+    devam_ediyor --> iptal: iki takım /mac iptal · 24 saat zaman aşımı
 ```
+
+- İptal (Faz 8, görev 0): `cancel_reason`, `finished_at` yazılır, bekleyen bildirim silinir; **ELO değişmez**. İptal isteği bellekte 5 dk tutulur (`rankedMatchService`); `created_at` üzerinden 24 saatte sonuçlanmayan maçı 10 dk'da bir çalışan tarama iptal eder (`actor = lumia`).
 
 ### `ranked_match_players`
 - PK `(ranked_match_id, player_id)`, `team` CHECK `1 | 2`, `elo_before`: eşleşme anındaki ELO.

@@ -1,4 +1,7 @@
 /**
+ * /mac iptal — bitmemiş maçın iptali: iki takım da onaylarsa maç iptal edilir, ELO değişmez.
+ *   İstek kanala gider; rakip takım 🗑️ İptali onayla ile kabul eder (veya o da `/mac iptal` yazar).
+ *   İstek 5 dk geçerlidir. 24 saatte sonuçlanmayan maç zaten otomatik iptal edilir.
  * /mac sonuc skor:<kendi–rakip> — eşleştirme maçının geçici sonuç yolu (Faz 7; osu! lobisinden
  * otomatik okuma gelene kadar ve sonra yedek olarak). Kural ve yetki `rankedMatchService` içinde:
  * - Yalnızca maçtaki oyuncu kendi bitmemiş maçını bildirir; skor "kendi takımın – rakip".
@@ -15,6 +18,8 @@ import {
 import { EMOJI } from '../lib/constants.js';
 import { requireGuild } from '../lib/permissions.js';
 import {
+  rankedCancelledEmbed,
+  rankedCancelRequestedEmbed,
   rankedCompletedEmbed,
   rankedDisputedEmbed,
   rankedReportedEmbed,
@@ -39,6 +44,13 @@ export const data = new SlashCommandBuilder()
           .setMinLength(3)
           .setMaxLength(7),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('iptal')
+      .setDescription(
+        'Bitmemiş maçının iptalini ister; rakip takım da onaylarsa iptal (ELO değişmez)',
+      ),
   );
 
 /**
@@ -61,6 +73,20 @@ export function reportButtons(key) {
 }
 
 /**
+ * @param {string} key cancelKey
+ * @returns {ActionRowBuilder<ButtonBuilder>}
+ */
+export function cancelButtons(key) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`mac:iptal-onayla:${key}`)
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('🗑️')
+      .setLabel('İptali onayla'),
+  );
+}
+
+/**
  * Yalnızca verilen kişileri (maçın oyuncuları) etiketleyen içerik (`allowedMentions.users`).
  * @param {string[]} userIds
  */
@@ -75,6 +101,10 @@ const mentionPayload = (userIds) => ({
  */
 export async function execute(interaction, ctx) {
   requireGuild(interaction);
+  if (interaction.options.getSubcommand(false) === 'iptal') {
+    await cancel(interaction, ctx);
+    return;
+  }
   const { own, opponent } = parseScore(interaction.options.getString('skor', true));
   const outcome = ctx.ranked.report({
     guildId: interaction.guildId,
@@ -100,7 +130,59 @@ export async function execute(interaction, ctx) {
   });
 }
 
+/**
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('../lib/commandLoader.js').CommandContext} ctx
+ */
+async function cancel(interaction, ctx) {
+  const outcome = ctx.ranked.requestCancel({
+    guildId: interaction.guildId,
+    discordId: interaction.user.id,
+  });
+  const { match } = outcome;
+  if (outcome.kind === 'cancelled') {
+    await interaction.reply({
+      ...mentionPayload(match.players.map((p) => p.discordId)),
+      embeds: [rankedCancelledEmbed(match)],
+    });
+    return;
+  }
+  const opponents = match.players.filter((p) => p.team !== outcome.team).map((p) => p.discordId);
+  await interaction.reply({
+    ...mentionPayload(opponents),
+    embeds: [
+      rankedCancelRequestedEmbed(match, {
+        requesterId: interaction.user.id,
+        team: outcome.team,
+        expiresAt: outcome.expiresAt,
+      }),
+    ],
+    components: [cancelButtons(outcome.key)],
+  });
+}
+
 export const buttons = {
+  /**
+   * 🗑️ İptali onayla: rakip takımdan biri. Maç iptal edilir (ELO değişmez), buton kalkar.
+   * @param {import('discord.js').ButtonInteraction} interaction
+   * @param {import('../lib/commandLoader.js').CommandContext} ctx
+   * @param {string | null} key
+   */
+  async 'iptal-onayla'(interaction, ctx, key) {
+    requireGuild(interaction);
+    const { match } = ctx.ranked.confirmCancel({
+      guildId: interaction.guildId,
+      key,
+      discordId: interaction.user.id,
+    });
+    await interaction.update({
+      content: '',
+      embeds: [rankedCancelledEmbed(match)],
+      components: [],
+      allowedMentions: { parse: [] },
+    });
+  },
+
   /**
    * ✅ Onayla: rakip takımdan biri. Sonuç kesinleşir, ELO güncellenir, butonlar kalkar.
    * @param {import('discord.js').ButtonInteraction} interaction
