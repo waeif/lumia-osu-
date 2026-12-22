@@ -16,8 +16,9 @@
 - [x] `/mac iptal`: iki takım da onaylarsa maç iptal (ELO değişmez); 24 saatte sonuçlanmayan maç otomatik iptal (10 dk'da bir tarama, duyuru kanalına bildirim)
 
 ### osu! IRC istemcisi
-- [ ] `services/osuIrc.js`: bağlan (`PASS`/`NICK`/`USER`), `PING`/`PONG`, kopunca artan beklemeyle yeniden bağlan, mesaj hız sınırı (gönderim kuyruğu)
-- [ ] `services/banchoParser.js` (saf): BanchoBot mesajlarını olaylara çevirir — lobi açıldı (`Created the tournament match …/mp/ID`), oyuncu katıldı/ayrıldı (slot), herkes hazır, `X rolls N point(s)`, map bitti, `X finished playing (Score: N, PASSED/FAILED)` + testler (gerçek mesaj örnekleriyle)
+> `OSU_IRC_USERNAME` / `OSU_IRC_PASSWORD` isteğe bağlı: ikisi de boşsa lobi kapalı (maçlar `/mac sonuc`), yalnızca biri doluysa bot açılmaz. `OSU_IRC_MAX_LOBBIES` (1–20, varsayılan 4). Varsayılan hız sınırı 5 sn'de 4 mesaj.
+- [x] `services/osuIrc.js`: bağlan (`PASS`/`NICK`/`USER`), `PING`/`PONG`, kopunca artan beklemeyle yeniden bağlan, mesaj hız sınırı (gönderim kuyruğu)
+- [x] `services/banchoParser.js` (saf): BanchoBot mesajlarını olaylara çevirir — lobi açıldı (`Created the tournament match …/mp/ID`), oyuncu katıldı/ayrıldı (slot), herkes hazır, `X rolls N point(s)`, map bitti, `X finished playing (Score: N, PASSED/FAILED)` + testler (gerçek mesaj örnekleriyle)
 - [ ] Bağlantı yoksa veya şifre yanlışsa: bot Discord tarafında çalışmaya devam eder, eşleşmeler "lobi açılamadı, `/mac sonuc` ile bildirin" yedeğine düşer
 
 ### Mappool yönetimi

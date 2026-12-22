@@ -16,6 +16,7 @@ import { createCancelAnnouncer, createMatchAnnouncer } from './lib/matchAnnounce
 import { createAccountService } from './services/accountService.js';
 import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
+import { createOsuIrc } from './services/osuIrc.js';
 import { createProfileService } from './services/profileService.js';
 import { createQueueService } from './services/queueService.js';
 import { createRankedMatchService } from './services/rankedMatchService.js';
@@ -53,6 +54,13 @@ const osuApi = createOsuApi({
   clientId: config.osuClientId,
   clientSecret: config.osuClientSecret,
 });
+
+// osu! IRC (Faz 8): isteğe bağlı. Yapılandırılmamışsa veya bağlanamazsa bot çalışmaya devam eder,
+// maç sonuçları /mac sonuc yoluyla bildirilir. Şifre yalnızca istemciye verilir, günlüğe yazılmaz.
+const osuIrc = config.osuIrc
+  ? createOsuIrc({ username: config.osuIrc.username, password: config.osuIrc.password })
+  : null;
+if (!osuIrc) logger.info('osu! IRC yapılandırılmadı: lobi kapalı, sonuçlar /mac sonuc ile');
 
 // Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır. Duyuru, Discord istemcisi
 // hazır olduktan sonra (tarama ClientReady'de başlar) gönderilir.
@@ -109,6 +117,7 @@ client.once(Events.ClientReady, (readyClient) => {
     'Lumia çevrimiçi',
   );
   queue.start();
+  osuIrc?.start();
   void expireStaleMatches();
   expiryTimer = setInterval(() => void expireStaleMatches(), EXPIRY_SCAN_MS);
   expiryTimer.unref?.();
@@ -139,6 +148,7 @@ async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
   queue.stop();
   if (expiryTimer) clearInterval(expiryTimer);
+  osuIrc?.stop();
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
   database.close();

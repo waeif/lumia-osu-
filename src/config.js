@@ -9,6 +9,10 @@ const SNOWFLAKE = /^\d{17,20}$/;
 
 const DEFAULT_DATABASE_PATH = './data/lumia.db';
 
+/** Aynı anda açık tutulacak osu! lobisi sayısı (normal hesaplar sınırlı lobi açabilir). */
+export const DEFAULT_MAX_LOBBIES = 4;
+export const MAX_LOBBIES_LIMIT = 20;
+
 export class ConfigError extends Error {
   /** @param {string[]} problems */
   constructor(problems) {
@@ -33,6 +37,8 @@ export class ConfigError extends Error {
  * @property {string} osuClientId osu! OAuth uygulama ID'si (rakam)
  * @property {string} osuClientSecret osu! OAuth uygulama gizli anahtarı
  * @property {string} databasePath
+ * @property {{ username: string, password: string, maxLobbies: number } | null} osuIrc osu! IRC
+ *   (Bancho) bot hesabı. İki değişken de boşsa null: lobi kapalı, maçlar `/mac sonuc` yoluna düşer.
  * @property {boolean} tournamentsEnabled Turnuva komutları (`/turnuva`, `/eslesmeler`, `/sonuc`)
  *   açık mı. Varsayılan kapalı (21.12.2026 kararı: herkes `/eslestir` ile sıraya girer).
  */
@@ -98,6 +104,27 @@ export function loadConfig(env = process.env) {
     problems.push('TOURNAMENTS_ENABLED yalnızca "true" veya "false" olabilir (boş = false).');
   }
 
+  // osu! IRC (Faz 8) isteğe bağlı; yalnızca biri doluysa yarım yapılandırma hatadır.
+  // Şifrenin değeri hiçbir mesaja yazılmaz.
+  const ircUsername = read('OSU_IRC_USERNAME');
+  const ircPassword = read('OSU_IRC_PASSWORD');
+  if (ircUsername && !ircPassword) {
+    problems.push(
+      'OSU_IRC_PASSWORD eksik (osu.ppy.sh/home/account/edit → Legacy API → IRC şifresi). Lobiyi kapatmak için OSU_IRC_USERNAME da boş bırakılmalı.',
+    );
+  } else if (ircPassword && !ircUsername) {
+    problems.push('OSU_IRC_USERNAME eksik (bot osu! hesabının kullanıcı adı).');
+  } else if (ircUsername && !/^[A-Za-z0-9 _\-[\]]{2,32}$/.test(ircUsername)) {
+    problems.push('OSU_IRC_USERNAME geçerli bir osu! kullanıcı adı değil.');
+  }
+  const maxLobbiesRaw = read('OSU_IRC_MAX_LOBBIES') ?? String(DEFAULT_MAX_LOBBIES);
+  const maxLobbies = /^\d{1,2}$/.test(maxLobbiesRaw) ? Number(maxLobbiesRaw) : NaN;
+  if (!(maxLobbies >= 1 && maxLobbies <= MAX_LOBBIES_LIMIT)) {
+    problems.push(
+      `OSU_IRC_MAX_LOBBIES 1–${MAX_LOBBIES_LIMIT} arası bir tam sayı olmalı (boş = ${DEFAULT_MAX_LOBBIES}).`,
+    );
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return Object.freeze({
@@ -107,6 +134,10 @@ export function loadConfig(env = process.env) {
     osuClientId,
     osuClientSecret,
     databasePath: read('DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
+    osuIrc:
+      ircUsername && ircPassword
+        ? Object.freeze({ username: ircUsername, password: ircPassword, maxLobbies })
+        : null,
     tournamentsEnabled: tournamentsRaw === 'true',
   });
 }
