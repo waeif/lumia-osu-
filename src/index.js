@@ -12,7 +12,13 @@ import { handleCommand } from './interactions/commandHandler.js';
 import { handleModal } from './interactions/modalHandler.js';
 import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
-import { createCancelAnnouncer, createMatchAnnouncer } from './lib/matchAnnouncer.js';
+import {
+  createCancelAnnouncer,
+  createLobbyPublisher,
+  createMatchAnnouncer,
+} from './lib/matchAnnouncer.js';
+import { createBanchoTransport } from './services/banchoTransport.js';
+import { createLobbyManager } from './services/lobbyManager.js';
 import { createAccountService } from './services/accountService.js';
 import { createMapPoolService } from './services/mapPoolService.js';
 import { createMatchResultService } from './services/matchResultService.js';
@@ -67,10 +73,25 @@ if (!osuIrc) logger.info('osu! IRC yapılandırılmadı: lobi kapalı, sonuçlar
 // hazır olduktan sonra (tarama ClientReady'de başlar) gönderilir.
 const queue = createQueueService({
   repos: database.repos,
-  onMatch: (event) => announceMatch(event),
+  onMatch: async (event) => {
+    await announceMatch(event);
+    // Lobi, duyuru mesajı yazıldıktan sonra açılır (canlı mesaj o mesajı düzenler).
+    lobbies?.enqueue(event);
+  },
 });
 
 const ranked = createRankedMatchService({ repos: database.repos });
+
+// osu! lobileri (Faz 8): IRC yoksa null; maçlar /mac sonuc ile sonuçlanır.
+const lobbies = osuIrc
+  ? createLobbyManager({
+      repos: database.repos,
+      ranked,
+      transport: createBanchoTransport({ irc: osuIrc }),
+      maxLobbies: config.osuIrc.maxLobbies,
+      publish: (guildId, matchId, view) => publishLobby(guildId, matchId, view),
+    })
+  : null;
 
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
@@ -83,6 +104,7 @@ const commandContext = Object.freeze({
   ranked,
   queue,
   pools: createMapPoolService({ repos: database.repos, osuApi }),
+  lobbies,
 });
 
 // Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
@@ -97,6 +119,7 @@ const client = new Client({
 
 const announceMatch = createMatchAnnouncer({ client, repos: database.repos });
 const announceCancel = createCancelAnnouncer({ client });
+const publishLobby = createLobbyPublisher({ client, repos: database.repos });
 
 /** 24 saatte sonuçlanmayan maçlar bu aralıkla taranıp iptal edilir (ELO değişmez). */
 const EXPIRY_SCAN_MS = 10 * 60_000;
@@ -106,6 +129,7 @@ async function expireStaleMatches() {
   try {
     for (const match of ranked.expireStale()) {
       logger.info({ guildId: match.guildId, matchId: match.id }, 'Maç zaman aşımıyla iptal edildi');
+      lobbies?.matchEnded(match.guildId, match.id);
       await announceCancel(match);
     }
   } catch (error) {
@@ -150,6 +174,7 @@ async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
   queue.stop();
   if (expiryTimer) clearInterval(expiryTimer);
+  lobbies?.stop();
   osuIrc?.stop();
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.

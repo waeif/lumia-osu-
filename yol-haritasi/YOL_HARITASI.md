@@ -23,7 +23,7 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 5 | [faz-5.md](faz-5.md) | Turnuva modülü: oluşturma, kayıt, başlatma (+ ağaç üretimi) | ✅ (Discord denemesi bekleniyor) |
 | 6 | [faz-6.md](faz-6.md) | Turnuva sonuç sistemi, organizatörsüz yönetim | ✅ (Discord denemesi bekleniyor) |
 | 7 | [faz-7.md](faz-7.md) | ELO puanlama, sıralama ve eşleştirme kuyruğu (1v1/2v2) | ✅ (Discord denemesi bekleniyor) |
-| 8 | [faz-8.md](faz-8.md) | Mappool'lar ve osu! lobisi (IRC): lobi, havuz oylaması, roll | ⬜ |
+| 8 | [faz-8.md](faz-8.md) | Mappool'lar ve osu! lobisi (IRC): lobi, havuz oylaması, roll | ✅ (osu! bot hesabıyla deneme bekleniyor) |
 | 9 | [faz-9.md](faz-9.md) | Ban/pick, otomatik skor ve sonuç; yetki, hata, testler | ⬜ |
 | 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
 

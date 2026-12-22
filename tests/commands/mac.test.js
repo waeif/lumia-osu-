@@ -169,3 +169,16 @@ describe('/mac iptal', () => {
     expect(payload.components).toBeUndefined();
   });
 });
+
+describe('/mac ve osu! lobisi', () => {
+  it('sonuç kesinleşince veya maç iptal edilince açık lobi kapatılır', async () => {
+    ctx.lobbies = { matchEnded: vi.fn() };
+    const payload = await reportAs(p1, '3-1');
+    const press = fakeInteraction({
+      userId: p2.discordId,
+      customId: payload.components[0].components[0].data.custom_id,
+    });
+    await handleButton(press, commands, ctx, quietLogger());
+    expect(ctx.lobbies.matchEnded).toHaveBeenCalledWith(GUILD_A, matchId);
+  });
+});
