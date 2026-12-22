@@ -1,5 +1,14 @@
 # Faz 5 — Turnuva Modülü ⬜
 
+
+GEÇİCİ OLARAK KAPALI 
+
+
+
+
+
+
+
 **Hedef:** Organizatörün turnuva oluşturup kayıt alabildiği, oyuncuların katılıp ayrılabildiği ve turnuvanın başlatılabildiği modül.
 **Ön koşullar:** Faz 4.
 
