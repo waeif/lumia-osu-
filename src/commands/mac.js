@@ -114,6 +114,7 @@ export async function execute(interaction, ctx) {
   });
   const { match } = outcome;
   if (outcome.kind === 'completed') {
+    ctx.lobbies?.matchEnded(interaction.guildId, match.id);
     await interaction.reply({
       ...mentionPayload(match.players.map((p) => p.discordId)),
       embeds: [rankedCompletedEmbed(match, outcome.results)],
@@ -141,6 +142,7 @@ async function cancel(interaction, ctx) {
   });
   const { match } = outcome;
   if (outcome.kind === 'cancelled') {
+    ctx.lobbies?.matchEnded(interaction.guildId, match.id);
     await interaction.reply({
       ...mentionPayload(match.players.map((p) => p.discordId)),
       embeds: [rankedCancelledEmbed(match)],
@@ -175,6 +177,7 @@ export const buttons = {
       key,
       discordId: interaction.user.id,
     });
+    ctx.lobbies?.matchEnded(interaction.guildId, match.id);
     await interaction.update({
       content: '',
       embeds: [rankedCancelledEmbed(match)],
@@ -196,6 +199,7 @@ export const buttons = {
       key,
       discordId: interaction.user.id,
     });
+    ctx.lobbies?.matchEnded(interaction.guildId, match.id);
     await interaction.update({
       content: '',
       embeds: [rankedCompletedEmbed(match, results)],

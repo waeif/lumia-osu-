@@ -210,10 +210,11 @@ export function createRankedMatchService({ repos, now = Date.now }) {
      * @param {number} input.team1Score
      * @param {number} input.team2Score
      * @param {string} input.actorId
+     * @param {'skor' | 'hukmen'} [input.resultType]
      * @returns {{ match: import('../db/repositories/rankedMatchRepository.js').RankedMatch, results: import('./elo.js').EloResult[] }}
      * @throws {UserError} Maç yoksa, bitmişse veya skor berabereyse
      */
-    complete({ guildId, matchId, team1Score, team2Score, actorId }) {
+    complete({ guildId, matchId, team1Score, team2Score, actorId, resultType = 'skor' }) {
       const match = repos.rankedMatches.findById(guildId, matchId);
       if (!match) {
         throw new UserError(
@@ -237,6 +238,7 @@ export function createRankedMatchService({ repos, now = Date.now }) {
         team1Score,
         team2Score,
         actorId,
+        resultType,
         ratingChanges: changes,
         now: new Date(now()).toISOString(),
       });
@@ -402,6 +404,29 @@ export function createRankedMatchService({ repos, now = Date.now }) {
         );
       }
       return { match: cancelMatch(guildId, match.id, CANCEL_REASONS.agreed, discordId) };
+    },
+
+    /**
+     * osu! lobisi: rakip zamanında gelmedi → gelen takım **hükmen** kazanır (1–0, ELO uygulanır).
+     * @param {{ guildId: string, matchId: number, winnerTeam: 1 | 2 }} input
+     */
+    forfeit({ guildId, matchId, winnerTeam }) {
+      return this.complete({
+        guildId,
+        matchId,
+        team1Score: winnerTeam === 1 ? 1 : 0,
+        team2Score: winnerTeam === 2 ? 1 : 0,
+        actorId: SYSTEM_ACTOR,
+        resultType: 'hukmen',
+      });
+    },
+
+    /**
+     * osu! lobisi: iki taraf da gelmedi → maç iptal (ELO değişmez).
+     * @param {{ guildId: string, matchId: number, reason: string }} input
+     */
+    cancelBySystem({ guildId, matchId, reason }) {
+      return cancelMatch(guildId, matchId, reason, SYSTEM_ACTOR);
     },
 
     /**

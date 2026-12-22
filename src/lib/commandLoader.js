@@ -18,6 +18,8 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {ReturnType<typeof import('../services/rankedMatchService.js').createRankedMatchService>} ranked
  * @property {ReturnType<typeof import('../services/queueService.js').createQueueService>} queue
  * @property {ReturnType<typeof import('../services/mapPoolService.js').createMapPoolService>} pools
+ * @property {import('../services/lobbyManager.js').LobbyManager | null} [lobbies] osu! lobileri
+ *   (IRC yapılandırılmamışsa null)
  */
 
 /**

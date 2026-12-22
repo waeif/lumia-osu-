@@ -5,6 +5,7 @@
  * - Bahsetme yalnızca eşleşen kişiler için açılır (`allowedMentions.users`); @everyone/rol asla.
  * Gönderilemezse maç geçerli kalır (oyuncular `/kuyruk durum` ile görür); yalnızca günlüğe yazılır.
  */
+import { lobbyMatchMessage } from './lobbyEmbeds.js';
 import { logger as defaultLogger } from './logger.js';
 import { matchFoundEmbed, rankedCancelledEmbed } from './rankedEmbeds.js';
 
@@ -82,5 +83,42 @@ export function createCancelAnnouncer({ client, logger = defaultLogger }) {
         'İptal duyurusu gönderilemedi',
       );
     }
+  };
+}
+
+/**
+ * Canlı maç mesajı (Faz 8): lobi her adımda ilerledikçe eşleşme duyurusunu düzenler. Aynı maçın
+ * düzenlemeleri sırayla yapılır (eski görünüm yenisinin üstüne yazılmasın). Mesaj yoksa veya
+ * düzenlenemiyorsa yalnızca günlüğe yazılır.
+ * @param {object} deps
+ * @param {{ channels: { fetch: (id: string) => Promise<any> } }} deps.client
+ * @param {import('../db/index.js').Repositories} deps.repos
+ * @param {import('pino').Logger} [deps.logger]
+ * @returns {(guildId: string, matchId: number, view: import('../services/lobbyManager.js').LobbyView) => Promise<void>}
+ */
+export function createLobbyPublisher({ client, repos, logger = defaultLogger }) {
+  /** @type {Map<number, Promise<void>>} */
+  const chains = new Map();
+  async function edit(guildId, matchId, view) {
+    const match = repos.rankedMatches.findById(guildId, matchId);
+    if (!match?.announcementChannelId || !match.announcementMessageId) return;
+    try {
+      const channel = await client.channels.fetch(match.announcementChannelId);
+      if (!channel || channel.guildId !== guildId || !channel.messages) return;
+      const message = await channel.messages.fetch(match.announcementMessageId);
+      await message.edit(lobbyMatchMessage(match, view));
+    } catch (error) {
+      logger.warn({ err: error, guildId, matchId }, 'Canlı maç mesajı güncellenemedi');
+    }
+  }
+  return (guildId, matchId, view) => {
+    const next = (chains.get(matchId) ?? Promise.resolve()).then(() =>
+      edit(guildId, matchId, view),
+    );
+    chains.set(matchId, next);
+    void next.finally(() => {
+      if (chains.get(matchId) === next) chains.delete(matchId);
+    });
+    return next;
   };
 }

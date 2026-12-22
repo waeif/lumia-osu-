@@ -1,0 +1,184 @@
+import { ButtonStyle } from 'discord.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lobbyMatchMessage } from '../../src/lib/lobbyEmbeds.js';
+import { createLobbyPublisher } from '../../src/lib/matchAnnouncer.js';
+import { COLORS } from '../../src/lib/constants.js';
+import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
+import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+
+const view = (overrides = {}) => ({
+  phase: 'katilma',
+  lobbyId: 777,
+  joinedPlayerIds: [],
+  pool: null,
+  choices: [],
+  rolls: { 1: null, 2: null },
+  firstPickTeam: null,
+  queuePosition: null,
+  fallbackReason: null,
+  ...overrides,
+});
+
+let t, p1, p2, id, match;
+beforeEach(() => {
+  t = createTestDb();
+  [p1, p2] = [1, 2].map((n) => linkedPlayer(t, n));
+  id = seedRankedMatch(t, GUILD_A, '1v1', [[p1.id], [p2.id]]);
+  match = t.repos.rankedMatches.findById(GUILD_A, id);
+});
+afterEach(() => t.close());
+
+describe('lobbyMatchMessage (canlı maç mesajı)', () => {
+  it('katılma: iki sütun, kim geldi yazıyla, osu! lobisi Link butonu; bahsetme kapalı', () => {
+    const payload = lobbyMatchMessage(match, view({ joinedPlayerIds: [p1.id] }));
+    const embed = payload.embeds[0].data;
+    expect(embed.title).toBe(`⚔️ Maç #${id} · ⚔️ 1v1`);
+    expect(embed.color).toBe(COLORS.osu);
+    expect(embed.description).toContain('3 dakika');
+    expect(embed.fields.slice(0, 2).map((f) => f.inline)).toEqual([true, true]);
+    expect(embed.fields[0].value).toContain('✅ geldi');
+    expect(embed.fields[1].value).toContain('⏳ bekleniyor');
+    const button = payload.components[0].components[0].data;
+    expect(button).toMatchObject({
+      style: ButtonStyle.Link,
+      url: 'https://osu.ppy.sh/mp/777',
+      label: 'osu! lobisi',
+    });
+    expect(payload.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it('oylama seçenekleri, seçilen havuz ve ELO, 🎲 roll sonuçları, ilk seçim', () => {
+    let embed = lobbyMatchMessage(
+      match,
+      view({
+        phase: 'havuz_oylama',
+        choices: [
+          { name: 'Orta', elo: 1000 },
+          { name: 'K*o*lay', elo: 800 },
+        ],
+      }),
+    ).embeds[0].data;
+    expect(embed.fields[2]).toMatchObject({
+      name: '🗂️ Havuz',
+      value: '1) Orta [1000]\n2) K\\*o\\*lay [800]',
+    });
+    embed = lobbyMatchMessage(
+      match,
+      view({
+        phase: 'hazir',
+        pool: { name: 'Orta', elo: 1000 },
+        rolls: { 1: 20, 2: 70 },
+        firstPickTeam: 2,
+      }),
+    ).embeds[0].data;
+    expect(embed.fields[2].value).toBe('**Orta** · ELO 1000');
+    expect(embed.fields[3]).toMatchObject({
+      name: '🎲 Roll',
+      value: 'oyuncu1: **20** · oyuncu2: **70**',
+    });
+    expect(embed.description).toContain('ilk seçimi **oyuncu2** yapar');
+    expect(embed.description).toContain('/mac sonuc');
+  });
+
+  it('yedek yol: neden ve /mac sonuc; lobi yoksa buton yok', () => {
+    const payload = lobbyMatchMessage(
+      match,
+      view({
+        phase: 'yedek',
+        lobbyId: null,
+        fallbackReason: 'Lumia şu an osu!’ya bağlı değil; lobi açılamadı.',
+      }),
+    );
+    expect(payload.embeds[0].data.description).toMatch(/bağlı değil.*\/mac sonuc/);
+    expect(payload.components).toEqual([]);
+  });
+
+  it('sırada, hükmen ve iptal durumları yazıyla', () => {
+    expect(
+      lobbyMatchMessage(match, view({ phase: 'sirada', lobbyId: null, queuePosition: 2 })).embeds[0]
+        .data.description,
+    ).toContain('Sırada (2.)');
+    t.repos.transactions.completeRankedMatch(GUILD_A, {
+      matchId: id,
+      winnerTeam: 2,
+      team1Score: 0,
+      team2Score: 1,
+      actorId: 'lumia',
+      resultType: 'hukmen',
+      ratingChanges: [
+        {
+          playerId: p1.id,
+          mode: '1v1',
+          rankedMatchId: id,
+          eloBefore: 1000,
+          eloAfter: 980,
+          reason: 'mac',
+          outcome: 'loss',
+        },
+        {
+          playerId: p2.id,
+          mode: '1v1',
+          rankedMatchId: id,
+          eloBefore: 1000,
+          eloAfter: 1020,
+          reason: 'mac',
+          outcome: 'win',
+        },
+      ],
+    });
+    const done = t.repos.rankedMatches.findById(GUILD_A, id);
+    const embed = lobbyMatchMessage(done, view({ phase: 'bitti' })).embeds[0].data;
+    expect(embed.description).toContain('hükmen');
+    expect(embed.description).toContain('oyuncu2');
+    expect(embed.color).toBe(COLORS.success);
+  });
+});
+
+describe('createLobbyPublisher', () => {
+  it('eşleşme duyurusunu düzenler; aynı maçın düzenlemeleri sırayla', async () => {
+    t.repos.rankedMatches.setAnnouncement(GUILD_A, id, '400000000000000001', '500000000000000001');
+    const edits = [];
+    const message = {
+      edit: vi.fn(async (payload) => {
+        await new Promise((r) => setTimeout(r, 5));
+        edits.push(payload.embeds[0].data.description);
+      }),
+    };
+    const client = {
+      channels: {
+        fetch: vi.fn(async () => ({ guildId: GUILD_A, messages: { fetch: async () => message } })),
+      },
+    };
+    const publish = createLobbyPublisher({ client, repos: t.repos, logger: { warn: vi.fn() } });
+    await Promise.all([
+      publish(GUILD_A, id, view({ phase: 'olusturuluyor', lobbyId: null })),
+      publish(GUILD_A, id, view({ phase: 'katilma' })),
+    ]);
+    expect(edits[0]).toContain('açılıyor');
+    expect(edits[1]).toContain('3 dakika');
+  });
+
+  it('başka sunucunun kanalı düzenlenmez; hata botu çökertmez', async () => {
+    t.repos.rankedMatches.setAnnouncement(GUILD_A, id, '400000000000000001', '500000000000000001');
+    const message = { edit: vi.fn() };
+    const logger = { warn: vi.fn() };
+    let client = {
+      channels: {
+        fetch: async () => ({ guildId: GUILD_B, messages: { fetch: async () => message } }),
+      },
+    };
+    await createLobbyPublisher({ client, repos: t.repos, logger })(GUILD_A, id, view());
+    expect(message.edit).not.toHaveBeenCalled();
+    client = {
+      channels: {
+        fetch: async () => {
+          throw new Error('Unknown Channel');
+        },
+      },
+    };
+    await expect(
+      createLobbyPublisher({ client, repos: t.repos, logger })(GUILD_A, id, view()),
+    ).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalled();
+  });
+});
