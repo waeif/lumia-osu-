@@ -16,6 +16,8 @@ const SECRET_KEYS = [
   'authorization',
   'DISCORD_TOKEN',
   'OSU_CLIENT_SECRET',
+  'ircPassword',
+  'OSU_IRC_PASSWORD',
 ];
 
 export const REDACT_PATHS = [

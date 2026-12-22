@@ -4,15 +4,30 @@
  * Çalıştırma: npm start  (node --env-file=.env src/index.js)
  */
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, enabledFeatures, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
+import { handleAutocomplete } from './interactions/autocompleteHandler.js';
 import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
-import { loadCommands } from './lib/commandLoader.js';
+import { handleModal } from './interactions/modalHandler.js';
+import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
+import {
+  createCancelAnnouncer,
+  createLobbyPublisher,
+  createMatchAnnouncer,
+} from './lib/matchAnnouncer.js';
+import { createBanchoTransport } from './services/banchoTransport.js';
+import { createLobbyManager } from './services/lobbyManager.js';
 import { createAccountService } from './services/accountService.js';
+import { createMapPoolService } from './services/mapPoolService.js';
+import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
+import { createOsuIrc } from './services/osuIrc.js';
 import { createProfileService } from './services/profileService.js';
+import { createQueueService } from './services/queueService.js';
+import { createRankedMatchService } from './services/rankedMatchService.js';
+import { createTournamentService } from './services/tournamentService.js';
 
 let config;
 try {
@@ -47,15 +62,53 @@ const osuApi = createOsuApi({
   clientSecret: config.osuClientSecret,
 });
 
+// osu! IRC (Faz 8): isteğe bağlı. Yapılandırılmamışsa veya bağlanamazsa bot çalışmaya devam eder,
+// maç sonuçları /mac sonuc yoluyla bildirilir. Şifre yalnızca istemciye verilir, günlüğe yazılmaz.
+const osuIrc = config.osuIrc
+  ? createOsuIrc({ username: config.osuIrc.username, password: config.osuIrc.password })
+  : null;
+if (!osuIrc) logger.info('osu! IRC yapılandırılmadı: lobi kapalı, sonuçlar /mac sonuc ile');
+
+// Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır. Duyuru, Discord istemcisi
+// hazır olduktan sonra (tarama ClientReady'de başlar) gönderilir.
+const queue = createQueueService({
+  repos: database.repos,
+  onMatch: async (event) => {
+    await announceMatch(event);
+    // Lobi, duyuru mesajı yazıldıktan sonra açılır (canlı mesaj o mesajı düzenler).
+    lobbies?.enqueue(event);
+  },
+});
+
+const ranked = createRankedMatchService({ repos: database.repos });
+
+// osu! lobileri (Faz 8): IRC yoksa null; maçlar /mac sonuc ile sonuçlanır.
+const lobbies = osuIrc
+  ? createLobbyManager({
+      repos: database.repos,
+      ranked,
+      transport: createBanchoTransport({ irc: osuIrc }),
+      maxLobbies: config.osuIrc.maxLobbies,
+      publish: (guildId, matchId, view) => publishLobby(guildId, matchId, view),
+    })
+  : null;
+
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
   repos: database.repos,
   osuApi,
   account: createAccountService({ repos: database.repos, osuApi }),
   profiles: createProfileService({ repos: database.repos, osuApi }),
+  tournaments: createTournamentService({ repos: database.repos, osuApi }),
+  results: createMatchResultService({ repos: database.repos }),
+  ranked,
+  queue,
+  pools: createMapPoolService({ repos: database.repos, osuApi }),
+  lobbies,
 });
 
-const commands = await loadCommands();
+// Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
+const commands = await loadCommands(COMMANDS_DIR, { enabledFeatures: enabledFeatures(config) });
 
 const client = new Client({
   // Yalnızca gerekli intent: slash komutları için Guilds yeterli.
@@ -64,11 +117,36 @@ const client = new Client({
   allowedMentions: { parse: [] },
 });
 
+const announceMatch = createMatchAnnouncer({ client, repos: database.repos });
+const announceCancel = createCancelAnnouncer({ client });
+const publishLobby = createLobbyPublisher({ client, repos: database.repos });
+
+/** 24 saatte sonuçlanmayan maçlar bu aralıkla taranıp iptal edilir (ELO değişmez). */
+const EXPIRY_SCAN_MS = 10 * 60_000;
+/** @type {ReturnType<typeof setInterval> | null} */
+let expiryTimer = null;
+async function expireStaleMatches() {
+  try {
+    for (const match of ranked.expireStale()) {
+      logger.info({ guildId: match.guildId, matchId: match.id }, 'Maç zaman aşımıyla iptal edildi');
+      lobbies?.matchEnded(match.guildId, match.id);
+      await announceCancel(match);
+    }
+  } catch (error) {
+    logger.error({ err: error }, 'Zaman aşımı taraması başarısız');
+  }
+}
+
 client.once(Events.ClientReady, (readyClient) => {
   logger.info(
     { bot: readyClient.user.tag, guilds: readyClient.guilds.cache.size, commands: commands.size },
     'Lumia çevrimiçi',
   );
+  queue.start();
+  osuIrc?.start();
+  void expireStaleMatches();
+  expiryTimer = setInterval(() => void expireStaleMatches(), EXPIRY_SCAN_MS);
+  expiryTimer.unref?.();
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -76,8 +154,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await handleCommand(interaction, commands, commandContext);
   } else if (interaction.isButton()) {
     await handleButton(interaction, commands, commandContext);
+  } else if (interaction.isModalSubmit()) {
+    await handleModal(interaction, commands, commandContext);
+  } else if (interaction.isAutocomplete()) {
+    await handleAutocomplete(interaction, commands, commandContext);
   }
-  // Menü, modal ve otomatik tamamlama sonraki fazlarda eklenecek.
+  // Seçim menüleri gerekirse sonraki görevlerde eklenecek.
 });
 
 client.on(Events.Error, (error) => logger.error({ err: error }, 'Discord istemci hatası'));
@@ -90,6 +172,10 @@ process.on('unhandledRejection', (reason) => {
 /** Ctrl+C veya sunucu kapatma sinyalinde bağlantıyı düzgün kapat. */
 async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
+  queue.stop();
+  if (expiryTimer) clearInterval(expiryTimer);
+  lobbies?.stop();
+  osuIrc?.stop();
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
   database.close();

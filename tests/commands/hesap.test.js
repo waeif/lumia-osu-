@@ -234,6 +234,42 @@ describe('/hesap kaldir', () => {
     expect(t.repos.players.findByDiscordId(ME).osuUserId).toBeNull();
   });
 
+  it('başlamamış turnuva kaydı varsa uyarır; onayda kayıt silinir ve duyuru güncellenir', async () => {
+    await linkMe();
+    const player = t.repos.players.findByDiscordId(ME);
+    const guildId = '111111111111111111';
+    const tournamentId = t.repos.tournaments.create(guildId, {
+      name: 'Kupa',
+      maxParticipants: 4,
+      createdBy: STRANGER,
+    });
+    t.repos.tournaments.setAnnouncement(
+      guildId,
+      tournamentId,
+      '600000000000000001',
+      '700000000000000001',
+    );
+    t.repos.participants.add(guildId, tournamentId, player.id, 1);
+
+    const ask = await askToUnlink();
+    expect(ask.reply.mock.calls[0][0].embeds[0].data.description).toContain(
+      '**1** turnuvadaki kaydın **silinecek**',
+    );
+
+    const channel = { messages: { edit: vi.fn(async () => {}) } };
+    const press = fakeInteraction({ customId: `hesap:kaldir-onayla:${ME}` });
+    press.client = { channels: { fetch: vi.fn(async () => channel) } };
+    await handleButton(press, commands, ctx, quietLogger());
+
+    expect(press.update.mock.calls[0][0].embeds[0].data.description).toContain(
+      '**1** turnuvadaki kaydın silindi',
+    );
+    expect(t.repos.participants.count(guildId, tournamentId)).toBe(0);
+    const [messageId, payload] = channel.messages.edit.mock.calls[0];
+    expect(messageId).toBe('700000000000000001');
+    expect(payload.embeds[0].data.fields[1].value).toBe('0 / 4');
+  });
+
   it('Vazgeç hiçbir şeyi değiştirmez', async () => {
     await linkMe();
     const press = fakeInteraction({ customId: `hesap:kaldir-vazgec:${ME}` });

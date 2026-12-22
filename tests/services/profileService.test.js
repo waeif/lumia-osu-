@@ -45,7 +45,10 @@ describe('getProfile', () => {
       username: 'oyuncu1',
       osuRank: 1000,
       stale: false,
-      rating: { elo: 1000, matchesPlayed: 0, rank: null },
+      ratings: {
+        '1v1': { elo: 1000, matchesPlayed: 0, rank: null },
+        '2v2': { elo: 1000, matchesPlayed: 0, rank: null },
+      },
     });
   });
 
@@ -101,14 +104,13 @@ describe('getProfile', () => {
   it('ELO yalnızca istenen sunucuya göre gelir', async () => {
     t.db
       .prepare(
-        `INSERT INTO player_ratings (guild_id, player_id, elo, matches_played, wins, losses)
-         VALUES ('222222222222222222', ?, 1300, 3, 3, 0)`,
+        `INSERT INTO player_ratings (guild_id, mode, player_id, elo, matches_played, wins, losses)
+         VALUES ('222222222222222222', '1v1', ?, 1300, 3, 3, 0)`,
       )
       .run(player.id);
-    expect((await get()).rating.elo).toBe(1000);
-    expect((await get({ guildId: '222222222222222222' })).rating).toMatchObject({
-      elo: 1300,
-      wins: 3,
-    });
+    expect((await get()).ratings['1v1'].elo).toBe(1000);
+    const other = await get({ guildId: '222222222222222222' });
+    expect(other.ratings['1v1']).toMatchObject({ elo: 1300, wins: 3, rank: 1 });
+    expect(other.ratings['2v2']).toMatchObject({ elo: 1000, matchesPlayed: 0 });
   });
 });

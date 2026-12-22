@@ -1,12 +1,13 @@
 /**
  * /profil iş kuralları: oyuncunun osu! bilgileri (veritabanı önbelleği, 5 dk'dan eskiyse osu!'dan
- * yenilenir) + bu sunucudaki ELO ve galibiyet/mağlubiyet.
+ * yenilenir) + bu sunucudaki mod bazlı (1v1, 2v2) ELO, sıra ve galibiyet/mağlubiyet.
  *
  * osu! yanıt vermezse profil hata vermez: son kaydedilen osu! bilgileri "güncel olmayabilir"
  * notuyla gösterilir (ELO ve maç bilgisi zaten bizim veritabanımızda).
  */
 import { UserError } from '../lib/errors.js';
 import { logger as defaultLogger } from '../lib/logger.js';
+import { MODES } from '../db/repositories/ratingRepository.js';
 import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
 
 /**
@@ -20,7 +21,8 @@ import { OsuApiError, PROFILE_CACHE_TTL_MS } from './osuApi.js';
  * @property {string | null} avatarUrl
  * @property {string | null} syncedAt osu! bilgilerinin son güncellendiği zaman (ISO 8601)
  * @property {boolean} stale true: osu! yanıt vermedi, son kaydedilen bilgiler gösteriliyor
- * @property {import('../db/repositories/ratingRepository.js').PlayerRating} rating Bu sunucudaki
+ * @property {Record<import('../db/repositories/ratingRepository.js').Mode, import('../db/repositories/ratingRepository.js').PlayerRating>} ratings
+ *   Bu sunucudaki her modun ELO'su
  */
 
 /**
@@ -87,7 +89,9 @@ export function createProfileService({ repos, osuApi, now = Date.now, logger = d
         avatarUrl: player.osuAvatarUrl,
         syncedAt: player.osuSyncedAt,
         stale,
-        rating: repos.ratings.getOrDefault(guildId, player.id),
+        ratings: Object.fromEntries(
+          MODES.map((mode) => [mode, repos.ratings.getOrDefault(guildId, player.id, mode)]),
+        ),
       };
     },
   };

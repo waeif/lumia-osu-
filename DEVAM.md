@@ -1,15 +1,13 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 4 (osu! API ve hesap bağlama) ✅ · Dal: `claude/fervent-wright-s37wri`
+**Tarih:** 22.12.2026 · **Faz:** 8 ✅ (kod + 848 test; Discord ve gerçek osu! bot hesabıyla deneme bekleniyor) · Dal: `claude/zealous-gates-si08nz`
 
-## Tamamlananlar (Faz 4)
-- `services/osuApi.js` (token, 5 sn zaman aşımı, 429/404/5xx, 5 dk önbellek), `osuErrors.js`, `accountService.js`, `profileService.js`
-- `/hesap bagla`, `/hesap dogrula` + ✅ Doğrula, `/hesap kaldir` (5 dk onay), `/profil`; `interactions/buttonHandler.js`
-- 252 test; öğrenci gerçek osu! API + Discord ile 3 kabul kriterini doğruladı (Konum alanı çalışıyor)
-
-## Notlar
-- Kodu güncelledikten sonra botu Ctrl+C ile kapatıp yeniden başlat (eski kopya "komut artık kullanılmıyor" der)
-- Kaydı açık turnuvaya kayıtlı oyuncu hesabını kaldırabilir; kaydın ne olacağına Faz 5'te karar ver
+## Tamamlananlar (Faz 8, her görev ayrı commit)
+- 0: `/mac iptal` (iki takım onayı, 5 dk; ELO değişmez) + 24 sa'te sonuçlanmayan maç otomatik iptal (10 dk'lık tarama, kanala duyuru)
+- 1: `osuIrc.js` (`node:net`; PING/PONG, 1→60 sn yeniden bağlanma, 5 sn'de 4 mesaj, şifre loglanmaz) + `banchoParser.js`; `OSU_IRC_*` isteğe bağlı
+- 2: Migration `003` · `/havuz ekle|liste|goster|sil` (Sunucuyu Yönet, toplu osu! API doğrulaması; modal yerine seçenek: modal en fazla 5 alan) · `nearestPools`
+- 3: `lobbyMachine` (saf) + `LobbyTransport` + `lobbyManager`: lobi, 3 dk katılma (hükmen/iptal), oylama, roll, canlı mesaj, `OSU_IRC_MAX_LOBBIES`=4; bağlantı koparsa hükmen yok, `/mac sonuc` yedeği
 
 ## Sıradaki adım
-- Faz 4 PR'ı → `main`; sonra Faz 5 — turnuva modülü (`yol-haritasi/faz-5.md`)
+- `npm run deploy-commands` (`/mac iptal`, `/havuz` eklenir) → `/havuz ekle` → iki hesapla `/eslestir` → lobi → oylama → `!roll` → `/mac sonuc`
+- Ayrı osu! bot hesabı + IRC şifresi yalnızca `.env`; Faz 8 ilk kabul kutusu elle işaretlenecek · Faz 9: ban/pick, otomatik skor

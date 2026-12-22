@@ -45,10 +45,14 @@ describe('başlangıç şeması', () => {
     expect(tables).toEqual([
       'audit_log',
       'guild_settings',
+      'map_pool_maps',
+      'map_pools',
       'match_reports',
       'matches',
       'player_ratings',
       'players',
+      'ranked_match_players',
+      'ranked_matches',
       'rating_history',
       'schema_version',
       'tournament_participants',
@@ -206,7 +210,10 @@ describe('match_reports, player_ratings, rating_history, audit_log', () => {
 
   it('ELO varsayılan 1000, tabanın altına inemez', () => {
     const p = addPlayer('100000000000000001');
-    db.prepare('INSERT INTO player_ratings (guild_id, player_id) VALUES (?, ?)').run(GUILD, p);
+    db.prepare("INSERT INTO player_ratings (guild_id, mode, player_id) VALUES (?, '1v1', ?)").run(
+      GUILD,
+      p,
+    );
     const row = db
       .prepare('SELECT elo FROM player_ratings WHERE guild_id = ? AND player_id = ?')
       .get(GUILD, p);
@@ -227,8 +234,8 @@ describe('match_reports, player_ratings, rating_history, audit_log', () => {
       )
       .run(t, GUILD, p1, p2).lastInsertRowid;
     const insert = db.prepare(
-      `INSERT INTO rating_history (guild_id, player_id, match_id, elo_before, elo_after, delta, reason)
-       VALUES (?, ?, ?, 1000, 1016, ?, 'mac')`,
+      `INSERT INTO rating_history (guild_id, mode, player_id, match_id, elo_before, elo_after, delta, reason)
+       VALUES (?, '1v1', ?, ?, 1000, 1016, ?, 'mac')`,
     );
     expect(() => insert.run(GUILD, p1, matchId, 20)).toThrow(/CHECK/);
     expect(() => insert.run(GUILD, p1, matchId, 16)).not.toThrow();

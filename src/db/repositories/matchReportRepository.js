@@ -64,6 +64,11 @@ export function createMatchReportRepository(db) {
        AND r.status IN (SELECT value FROM json_each(@open))
      ORDER BY r.created_at DESC, r.id DESC
      LIMIT 1`);
+  const selectById = db.prepare(`
+    SELECT ${REPORT_COLUMNS}
+      FROM match_reports r
+      JOIN matches m ON m.id = r.match_id
+     WHERE m.guild_id = ? AND r.id = ?`);
   const selectByMatch = db.prepare(`
     SELECT ${REPORT_COLUMNS}
       FROM match_reports r
@@ -99,6 +104,16 @@ export function createMatchReportRepository(db) {
      */
     findPendingByMatch(guildId, matchId) {
       return selectOpenByMatch.get({ guildId, matchId, open: OPEN_STATUSES });
+    },
+
+    /**
+     * Tek bildirim (sonuç butonları). Başka sunucunun bildirimi bulunmaz.
+     * @param {string} guildId
+     * @param {number} id
+     * @returns {MatchReport | undefined}
+     */
+    findById(guildId, id) {
+      return selectById.get(guildId, id);
     },
 
     /**
