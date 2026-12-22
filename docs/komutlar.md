@@ -89,6 +89,17 @@ Kurallar: [puanlama.md](puanlama.md#eşleştirme-kuralları-srcservicesmatchmaki
 
 `/ayarlar` Discord'da `setDefaultMemberPermissions(ManageGuild)` ile gizlenir — **bu yalnızca görünümdür**, yetki her çağrıda `lib/permissions.js` ile tekrar kontrol edilir.
 
+## /havuz — mappool'lar (Faz 8, yalnızca Sunucuyu Yönet)
+
+Tüm alt komutlarda yetki her çağrıda ve butonda sunucu tarafında kontrol edilir; yanıtlar 🔒.
+
+| Alt komut | Seçenekler | Açıklama | Görünürlük | Defer |
+|---|---|---|---|---|
+| `ekle` | `ad` (≤64), `elo` (100–5000), `nm` (1–6 map, zorunlu), `hd`/`hr`/`dt`/`fm` (en fazla 4), `tb` (tek) | Map ID'leri boşluk/virgülle ya da osu! bağlantısı; osu! API'den **tek istekte** doğrulanır (var mı, osu!standard mı); map adı ve ★ önbelleğe yazılır. Modal yerine seçenek: Discord modalı en fazla 5 alan alır, seçenekle hatalı alan adıyla söylenir | 🔒 | ✅ |
+| `liste` | `sayfa` (≥1) | ELO sırasıyla, kod bloğunda ad/ELO/map sayısı, 10'ar, ◀️ ▶️ | 🔒 | — |
+| `goster` | `havuz` (AC) | NM/HD/HR/DT/FM/TB alanları, map bağlantıları, ★ | 🔒 | — |
+| `sil` | `havuz` (AC) | 🗑️ Sil / ↩️ Vazgeç (5 dk); maç geçmişi ve ELO değişmez | 🔒 | — |
+
 ## /yardim *(Faz 1'de eklendi — UX kuralı gereği)*
 
 | Seçenekler | Açıklama | Görünürlük |

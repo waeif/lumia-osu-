@@ -25,6 +25,7 @@ const TEAM_SIZE = Object.freeze({ '1v1': 1, '2v2': 2 });
  * @property {number} team1Score
  * @property {number} team2Score
  * @property {string} actorId Sonucu kesinleştiren kişi (onaylayan rakip) veya SYSTEM_ACTOR
+ * @property {'skor' | 'hukmen'} [resultType] Varsayılan `skor`; `hukmen`: rakip lobiye gelmedi
  * @property {import('./repositories/ratingRepository.js').RatingChange[]} ratingChanges Maçtaki
  *   HER oyuncu için bir değişim (servis katmanında `services/elo.js` ile hesaplanır)
  * @property {string} [now]
@@ -93,7 +94,7 @@ export function createRankedTransactions(db, repos) {
     UPDATE ranked_matches
        SET status = 'tamamlandi', winner_team = @winnerTeam,
            team1_score = @team1Score, team2_score = @team2Score,
-           confirmed_by = @actorId, finished_at = @now,
+           confirmed_by = @actorId, finished_at = @now, result_type = @resultType,
            reported_by = NULL, reported_team = NULL, reported_team1_score = NULL,
            reported_team2_score = NULL, reported_at = NULL
      WHERE guild_id = @guildId AND id = @matchId AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
@@ -105,6 +106,8 @@ export function createRankedTransactions(db, repos) {
    */
   function completeRankedMatchTx(guildId, input) {
     const { matchId, winnerTeam, team1Score, team2Score, actorId, ratingChanges } = input;
+    const resultType = input.resultType ?? 'skor';
+    if (resultType !== 'skor' && resultType !== 'hukmen') throw new Error('Geçersiz sonuç türü');
     const now = input.now ?? new Date().toISOString();
 
     const match = repos.rankedMatches.findById(guildId, matchId);
@@ -142,8 +145,16 @@ export function createRankedTransactions(db, repos) {
 
     // 1) Maç sonucu (bekleyen bildirim temizlenir)
     if (
-      finishMatch.run({ guildId, matchId, winnerTeam, team1Score, team2Score, actorId, now })
-        .changes !== 1
+      finishMatch.run({
+        guildId,
+        matchId,
+        winnerTeam,
+        team1Score,
+        team2Score,
+        actorId,
+        now,
+        resultType,
+      }).changes !== 1
     ) {
       return { ok: false, reason: 'durum_uygun_degil' };
     }
@@ -161,6 +172,7 @@ export function createRankedTransactions(db, repos) {
         mode: match.mode,
         winnerTeam,
         score: `${team1Score}-${team2Score}`,
+        resultType,
         elo: ratingChanges.map((c) => ({
           playerId: c.playerId,
           from: c.eloBefore,

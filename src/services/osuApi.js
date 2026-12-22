@@ -95,6 +95,42 @@ export function toProfile(body) {
   };
 }
 
+/** Toplu beatmap uç noktasının bir istekte kabul ettiği en fazla ID. */
+export const MAX_BEATMAP_IDS = 50;
+
+/**
+ * Havuz için map bilgisi.
+ * @typedef {object} OsuBeatmap
+ * @property {number} beatmapId
+ * @property {'osu' | 'taiko' | 'fruits' | 'mania'} mode
+ * @property {string} artist
+ * @property {string} title
+ * @property {string} version
+ * @property {number} stars
+ */
+
+/**
+ * API'nin beatmap nesnesini Lumia biçimine çevirir; beklenen alanlar yoksa null.
+ * @param {any} body
+ * @returns {OsuBeatmap | null}
+ */
+export function toBeatmap(body) {
+  if (!body || !Number.isInteger(body.id) || typeof body.mode !== 'string') return null;
+  const set = body.beatmapset ?? {};
+  const text = (v) => (typeof v === 'string' ? v.slice(0, 200) : '?');
+  return {
+    beatmapId: body.id,
+    mode: body.mode,
+    artist: text(set.artist),
+    title: text(set.title),
+    version: text(body.version),
+    stars:
+      typeof body.difficulty_rating === 'number' && Number.isFinite(body.difficulty_rating)
+        ? Math.max(0, body.difficulty_rating)
+        : 0,
+  };
+}
+
 /**
  * @param {object} options
  * @param {string} options.clientId
@@ -254,7 +290,53 @@ export function createOsuApi({
     return entry.profile;
   }
 
+  /**
+   * Hata yanıtlarını OsuApiError'a çevirir (200 dışı).
+   * @param {Response} response
+   */
+  function assertOk(response) {
+    if (response.status === 429) throw rateLimited(response);
+    if (response.status === 401 || response.status === 403) {
+      logger.error({ status: response.status }, 'osu! API isteği yetkilendirilemedi');
+      throw new OsuApiError('auth', 'osu! API yetkilendirme hatası', { status: response.status });
+    }
+    if (!response.ok) {
+      throw new OsuApiError('unavailable', 'osu! API hata döndürdü', { status: response.status });
+    }
+  }
+
   return {
+    /**
+     * Birden çok beatmap'i **tek istekte** getirir (`GET /beatmaps?ids[]=…`, en fazla 50).
+     * Bulunamayan ID'ler sonuçta yer almaz.
+     * @param {number[]} ids
+     * @returns {Promise<Map<number, OsuBeatmap>>} beatmap ID → bilgi
+     * @throws {OsuApiError | TypeError} TypeError: ID listesi geçersiz
+     */
+    async getBeatmaps(ids) {
+      if (
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        ids.length > MAX_BEATMAP_IDS ||
+        ids.some((id) => !Number.isInteger(id) || id <= 0)
+      ) {
+        throw new TypeError(`1–${MAX_BEATMAP_IDS} pozitif tam sayı beatmap ID'si gerekli`);
+      }
+      const query = [...new Set(ids)].map((id) => `ids[]=${id}`).join('&');
+      const response = await apiGet(`/api/v2/beatmaps?${query}`);
+      assertOk(response);
+      const body = await response.json().catch(() => null);
+      if (!Array.isArray(body?.beatmaps)) {
+        throw new OsuApiError('unavailable', 'osu! API beklenmeyen beatmap yanıtı döndürdü');
+      }
+      const found = new Map();
+      for (const raw of body.beatmaps) {
+        const beatmap = toBeatmap(raw);
+        if (beatmap) found.set(beatmap.beatmapId, beatmap);
+      }
+      return found;
+    },
+
     /**
      * osu! (standart mod) profilini getirir: `GET /users/{user}/osu`.
      * @param {string} userInput Kullanıcı adı veya sayısal ID (yalnızca rakam = ID)

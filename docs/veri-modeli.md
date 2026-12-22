@@ -196,6 +196,11 @@ stateDiagram-v2
 ### `guild_settings.matchmaking_channel_id` (migration 002)
 Eşleşme duyurularının kanalı (`/ayarlar eslestirme-kanali`); boşsa duyuru, son kuyruğa girenin kanalına gider.
 
+### `map_pools` ve `map_pool_maps` (Faz 8, migration 003)
+- `map_pools`: `guild_id`, `name` (1–64; sunucuda Türkçe harf/büyük-küçük harf duyarsız benzersiz, `lumia_fold`), `elo` (100–5000), `created_by`.
+- `map_pool_maps`: PK `(pool_id, slot)`; `slot` CHECK `NM1–6 · HD1–4 · HR1–4 · DT1–4 · FM1–4 · TB`; `UNIQUE (pool_id, beatmap_id)`; `artist/title/version/stars` osu! API önbelleği (eklenirken bir kez). Havuz silinince slotlar `ON DELETE CASCADE`.
+- `ranked_matches` (003): `lobby_id` (osu! `#mp_` ID; yazılınca maç `devam_ediyor`), `map_pool_id` (`ON DELETE SET NULL`), `team1_roll`/`team2_roll` (0–100), `first_pick_team` (1|2), `result_type` (`skor` | `hukmen`; eski tamamlanmışlar `skor`).
+
 ### `audit_log`
 Kritik işlemler: turnuva oluştur/kapat/başlat/iptal, sonuç onayla/düzelt, ayar değişikliği, hesap bağla/kaldır. `details` JSON'unda token, kod vb. gizli değer **yazılmaz**.
 

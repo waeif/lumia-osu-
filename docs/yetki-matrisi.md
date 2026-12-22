@@ -41,6 +41,7 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/siralama` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/gecmis` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/ayarlar eslestirme-kanali` | ❌ | ❌ | ❌ | ❌ | ✅ | Botun kanala yazma izni kontrol edilir |
+| `/havuz ekle·liste·goster·sil` | ❌ | ❌ | ❌ | ❌ | ✅ | Her alt komut ve buton `requireGuildAdmin`; havuzlar `guild_id` ile sınırlı |
 | `/yardim` | ✅ | ✅ | ✅ | ✅ | ✅ | Liste role göre değişir |
 
 ## Buton × Rol

@@ -14,6 +14,7 @@ import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
 import { logger } from './lib/logger.js';
 import { createCancelAnnouncer, createMatchAnnouncer } from './lib/matchAnnouncer.js';
 import { createAccountService } from './services/accountService.js';
+import { createMapPoolService } from './services/mapPoolService.js';
 import { createMatchResultService } from './services/matchResultService.js';
 import { createOsuApi } from './services/osuApi.js';
 import { createOsuIrc } from './services/osuIrc.js';
@@ -81,6 +82,7 @@ const commandContext = Object.freeze({
   results: createMatchResultService({ repos: database.repos }),
   ranked,
   queue,
+  pools: createMapPoolService({ repos: database.repos, osuApi }),
 });
 
 // Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
