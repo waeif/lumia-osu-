@@ -45,6 +45,8 @@ describe('başlangıç şeması', () => {
     expect(tables).toEqual([
       'audit_log',
       'guild_settings',
+      'map_pool_maps',
+      'map_pools',
       'match_reports',
       'matches',
       'player_ratings',

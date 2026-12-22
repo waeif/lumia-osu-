@@ -17,6 +17,7 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {ReturnType<typeof import('../services/matchResultService.js').createMatchResultService>} results
  * @property {ReturnType<typeof import('../services/rankedMatchService.js').createRankedMatchService>} ranked
  * @property {ReturnType<typeof import('../services/queueService.js').createQueueService>} queue
+ * @property {ReturnType<typeof import('../services/mapPoolService.js').createMapPoolService>} pools
  */
 
 /**

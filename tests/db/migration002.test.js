@@ -71,7 +71,7 @@ describe('002 — eski verinin taşınması', () => {
        VALUES (?, ?, ?, 1000, 1016, 16, 'mac')`,
     ).run(GUILD, p, m);
 
-    expect(migrate(db)).toEqual(['002_eslestirme_ve_mod_elo.sql']);
+    expect(migrate(db)).toEqual(['002_eslestirme_ve_mod_elo.sql', '003_havuzlar_ve_lobi.sql']);
     expect(db.prepare('SELECT mode, elo, wins FROM player_ratings').all()).toEqual([
       { mode: '1v1', elo: 1016, wins: 1 },
     ]);

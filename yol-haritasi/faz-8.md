@@ -22,10 +22,10 @@
 - [ ] Bağlantı yoksa veya şifre yanlışsa: bot Discord tarafında çalışmaya devam eder, eşleşmeler "lobi açılamadı, `/mac sonuc` ile bildirin" yedeğine düşer
 
 ### Mappool yönetimi
-- [ ] Migration `003`: `map_pools` (guild_id, ad, ELO) ve `map_pool_maps` (slot: NM1…, HD1…, HR1…, DT1…, FM1…, TB; beatmap ID)
-- [ ] `/havuz ekle` ("Sunucuyu Yönet"): modal — ad, ELO, NM/HD/HR/DT/FM map ID'leri, TB; ID'ler osu! API'den doğrulanır (var mı, osu!standard mı)
-- [ ] `/havuz liste [sayfa]`, `/havuz goster <havuz>` (slotlar, map adları, yıldız), `/havuz sil <havuz>` (onaylı)
-- [ ] `nearestPools(elo, n)` (saf): maç ELO'suna en yakın havuzlar + test
+- [x] Migration `003`: `map_pools` (guild_id, ad, ELO) ve `map_pool_maps` (slot: NM1…, HD1…, HR1…, DT1…, FM1…, TB; beatmap ID, map adı/yıldız önbelleği); `ranked_matches`'e lobi ID, havuz, roll, ilk seçim, sonuç türü (skor/hükmen)
+- [x] `/havuz ekle` ("Sunucuyu Yönet"): ad, ELO, NM/HD/HR/DT/FM map ID'leri, TB; ID'ler osu! API'den tek istekte doğrulanır (var mı, osu!standard mı). *Modal yerine komut seçenekleri: Discord modalı en fazla 5 alan alır.*
+- [x] `/havuz liste [sayfa]`, `/havuz goster <havuz>` (slotlar, map adları, yıldız), `/havuz sil <havuz>` (onaylı)
+- [x] `nearestPools(elo, n)` (saf): maç ELO'suna en yakın havuzlar + test
 
 ### Lobi akışı
 - [ ] Eşleşmede lobi aç: `!mp make Lumia: A vs B`, `!mp set` (1v1 HeadToHead, 2v2 TeamVs; ScoreV2), `!mp invite`, 2v2'de takım renkleri; Discord'a lobi bağlantısı

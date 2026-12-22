@@ -43,6 +43,14 @@ export const ACTIVE_RANKED_STATUSES = Object.freeze(
  * @property {string | null} announcementMessageId
  * @property {string} createdAt
  * @property {string | null} finishedAt
+ * @property {number | null} lobbyId osu! multiplayer lobi ID'si (Faz 8)
+ * @property {number | null} mapPoolId Seçilen havuz (silinmişse null)
+ * @property {string | null} mapPoolName
+ * @property {number | null} mapPoolElo
+ * @property {number | null} team1Roll
+ * @property {number | null} team2Roll
+ * @property {1 | 2 | null} firstPickTeam Roll'u kazanan (ilk seçimi yapan) takım
+ * @property {'skor' | 'hukmen' | null} resultType Tamamlanmış maçta: oynandı / hükmen
  * @property {RankedMatchPlayer[]} players Takım, sonra ELO (yüksekten) sırasıyla
  */
 
@@ -64,7 +72,15 @@ const MATCH_COLUMNS = `
   m.announcement_channel_id AS announcementChannelId,
   m.announcement_message_id AS announcementMessageId,
   m.created_at              AS createdAt,
-  m.finished_at             AS finishedAt`;
+  m.finished_at             AS finishedAt,
+  m.lobby_id                AS lobbyId,
+  m.map_pool_id             AS mapPoolId,
+  mp.name                   AS mapPoolName,
+  mp.elo                    AS mapPoolElo,
+  m.team1_roll              AS team1Roll,
+  m.team2_roll              AS team2Roll,
+  m.first_pick_team         AS firstPickTeam,
+  m.result_type             AS resultType`;
 
 /**
  * @typedef {object} RankedHistoryRow
@@ -84,7 +100,9 @@ const MATCH_COLUMNS = `
  */
 export function createRankedMatchRepository(db) {
   const selectMatch = db.prepare(
-    `SELECT ${MATCH_COLUMNS} FROM ranked_matches m WHERE m.guild_id = ? AND m.id = ?`,
+    `SELECT ${MATCH_COLUMNS}
+       FROM ranked_matches m LEFT JOIN map_pools mp ON mp.id = m.map_pool_id
+      WHERE m.guild_id = ? AND m.id = ?`,
   );
   const selectPlayers = db.prepare(`
     SELECT rp.player_id    AS playerId,
@@ -137,6 +155,18 @@ export function createRankedMatchRepository(db) {
            reported_team2_score = NULL, reported_at = NULL
      WHERE guild_id = @guildId AND id = @id AND reported_at = @reportedAt
        AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+  // Lobi bilgileri (Faz 8): yalnızca bitmemiş maça yazılır.
+  const updateLobby = db.prepare(`
+    UPDATE ranked_matches SET lobby_id = @lobbyId, status = 'devam_ediyor', started_at = COALESCE(started_at, @now)
+     WHERE guild_id = @guildId AND id = @id AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+  const updatePool = db.prepare(`
+    UPDATE ranked_matches SET map_pool_id = @poolId
+     WHERE guild_id = @guildId AND id = @id AND status IN ('lobi_bekliyor', 'devam_ediyor')
+       AND (@poolId IS NULL OR EXISTS (SELECT 1 FROM map_pools WHERE id = @poolId AND guild_id = @guildId))`);
+  const updateRolls = db.prepare(`
+    UPDATE ranked_matches
+       SET team1_roll = @team1Roll, team2_roll = @team2Roll, first_pick_team = @firstPickTeam
+     WHERE guild_id = @guildId AND id = @id AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
   // Zaman aşımı taraması (tüm sunucular): bu andan önce kurulmuş, hâlâ bitmemiş maçlar.
   const selectStaleActive = db.prepare(`
     SELECT guild_id AS guildId, id
@@ -244,6 +274,40 @@ export function createRankedMatchRepository(db) {
      */
     clearReport(guildId, id, reportedAt) {
       return clearReportStmt.run({ guildId, id, reportedAt }).changes === 1;
+    },
+
+    /**
+     * osu! lobisi açıldı: lobi ID'si yazılır, maç `devam_ediyor` olur.
+     * @param {string} guildId
+     * @param {number} id
+     * @param {number} lobbyId
+     * @param {string} [now]
+     * @returns {boolean} false: maç bitmiş/iptal
+     */
+    setLobby(guildId, id, lobbyId, now = new Date().toISOString()) {
+      return updateLobby.run({ guildId, id, lobbyId, now }).changes === 1;
+    },
+
+    /**
+     * Oylamayla seçilen havuz (yalnızca aynı sunucunun havuzu).
+     * @param {string} guildId
+     * @param {number} id
+     * @param {number | null} poolId
+     * @returns {boolean}
+     */
+    setPool(guildId, id, poolId) {
+      return updatePool.run({ guildId, id, poolId }).changes === 1;
+    },
+
+    /**
+     * Roll sonuçları ve ilk seçimi yapacak takım.
+     * @param {string} guildId
+     * @param {number} id
+     * @param {{ team1Roll: number, team2Roll: number, firstPickTeam: 1 | 2 }} rolls
+     * @returns {boolean}
+     */
+    setRolls(guildId, id, rolls) {
+      return updateRolls.run({ guildId, id, ...rolls }).changes === 1;
     },
 
     /**
