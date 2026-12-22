@@ -12,6 +12,9 @@
 
 ## Görevler (TODO)
 
+### Faz 7 açığı (ilk görev)
+- [x] `/mac iptal`: iki takım da onaylarsa maç iptal (ELO değişmez); 24 saatte sonuçlanmayan maç otomatik iptal (10 dk'da bir tarama, duyuru kanalına bildirim)
+
 ### osu! IRC istemcisi
 - [ ] `services/osuIrc.js`: bağlan (`PASS`/`NICK`/`USER`), `PING`/`PONG`, kopunca artan beklemeyle yeniden bağlan, mesaj hız sınırı (gönderim kuyruğu)
 - [ ] `services/banchoParser.js` (saf): BanchoBot mesajlarını olaylara çevirir — lobi açıldı (`Created the tournament match …/mp/ID`), oyuncu katıldı/ayrıldı (slot), herkes hazır, `X rolls N point(s)`, map bitti, `X finished playing (Score: N, PASSED/FAILED)` + testler (gerçek mesaj örnekleriyle)

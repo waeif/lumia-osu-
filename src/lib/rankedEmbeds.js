@@ -101,6 +101,7 @@ export function notQueuedEmbed({ activeMatch, counts }) {
         `Durum: ${RANKED_STATUS_LABELS[activeMatch.status]}`,
         '',
         'Maç bitince sonucu `/mac sonuc` ile bildir; rakip onaylayınca ELO güncellenir.',
+        'Oynanmayacaksa iki takım da `/mac iptal` ile iptal edebilir (24 saatte sonuçlanmayan maç kendiliğinden iptal olur).',
       ].join('\n'),
       fields,
     });
@@ -222,6 +223,44 @@ export function rankedDisputedEmbed(match, actorId) {
     description: [
       `<@${actorId}> maç **#${match.id}** için bildirilen sonuca itiraz etti; bildirim sıfırlandı, ELO değişmedi.`,
       'Anlaştığınız sonucu `/mac sonuc` ile yeniden bildirin.',
+    ].join('\n'),
+  });
+}
+
+/**
+ * İptal isteği (kanala): rakip takım 🗑️ İptali onayla ile kabul eder; ELO değişmez.
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match
+ * @param {{ requesterId: string, team: 1 | 2, expiresAt: number }} request
+ */
+export function rankedCancelRequestedEmbed(match, { requesterId, team, expiresAt }) {
+  const opponents = match.players
+    .filter((p) => p.team !== team)
+    .map((p) => `<@${p.discordId}>`)
+    .join(' ');
+  return createEmbed({
+    color: COLORS.warning,
+    title: `🗑️ İptal istendi · ${MODE_BADGES[match.mode]}`,
+    description: [
+      `<@${requesterId}> maç **#${match.id}** için iptal istedi: **${teamNames(match, 1)}** vs **${teamNames(match, 2)}**`,
+      '',
+      `${opponents}: kabul ediyorsanız **🗑️ İptali onayla** butonuna basın. İptal edilen maçta **ELO değişmez**.`,
+      `İstek ${relativeTime(expiresAt)} geçersiz olur.`,
+    ].join('\n'),
+  });
+}
+
+/**
+ * Maç iptal edildi (kanala): sebep ve ELO'nun değişmediği.
+ * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match İptal edilmiş
+ */
+export function rankedCancelledEmbed(match) {
+  return createEmbed({
+    color: COLORS.error,
+    title: `${RANKED_STATUS_LABELS.iptal} · Maç #${match.id} · ${MODE_BADGES[match.mode]}`,
+    description: [
+      `**${teamNames(match, 1)}** vs **${teamNames(match, 2)}**`,
+      `Sebep: ${match.cancelReason ?? '—'}`,
+      'ELO değişmedi. Yeni maç için `/eslestir` yazabilirsiniz.',
     ].join('\n'),
   });
 }

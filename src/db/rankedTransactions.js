@@ -213,7 +213,39 @@ export function createRankedTransactions(db, repos) {
     return { ok: true };
   }
 
+  const cancelMatch = db.prepare(`
+    UPDATE ranked_matches
+       SET status = 'iptal', cancel_reason = @reason, finished_at = @now,
+           reported_by = NULL, reported_team = NULL, reported_team1_score = NULL,
+           reported_team2_score = NULL, reported_at = NULL
+     WHERE guild_id = @guildId AND id = @matchId AND status IN ('lobi_bekliyor', 'devam_ediyor')`);
+
+  /**
+   * @param {string} guildId
+   * @param {{ matchId: number, reason: string, actorId: string, now?: string }} input
+   * @returns {{ ok: true } | { ok: false, reason: 'durum_uygun_degil' }}
+   */
+  function cancelRankedMatchTx(guildId, { matchId, reason, actorId, now }) {
+    if (typeof reason !== 'string' || reason.length === 0 || reason.length > 500) {
+      throw new Error('İptal sebebi 1–500 karakter olmalı');
+    }
+    const at = now ?? new Date().toISOString();
+    if (cancelMatch.run({ guildId, matchId, reason, now: at }).changes !== 1) {
+      return { ok: false, reason: 'durum_uygun_degil' };
+    }
+    repos.audit.log({
+      guildId,
+      actorId,
+      action: 'eslesme_iptal',
+      targetType: 'ranked_match',
+      targetId: matchId,
+      details: { reason },
+    });
+    return { ok: true };
+  }
+
   const createRankedMatch = db.transaction(createRankedMatchTx);
+  const cancelRankedMatch = db.transaction(cancelRankedMatchTx);
   const reportRankedResult = db.transaction(reportRankedResultTx);
   const disputeRankedResult = db.transaction(disputeRankedResultTx);
   const completeRankedMatch = db.transaction(completeRankedMatchTx);
@@ -239,6 +271,17 @@ export function createRankedTransactions(db, repos) {
      */
     completeRankedMatch(guildId, input) {
       return completeRankedMatch.immediate(guildId, input);
+    },
+
+    /**
+     * Bitmemiş maçı iptal eder (iki takımın onayı veya zaman aşımı): maç `iptal`, sebep, bitiş
+     * zamanı, bekleyen bildirim silinir, denetim kaydı. **ELO değişmez.** Maç bitmişse
+     * `durum_uygun_degil`.
+     * @param {string} guildId
+     * @param {Parameters<typeof cancelRankedMatchTx>[1]} input
+     */
+    cancelRankedMatch(guildId, input) {
+      return cancelRankedMatch.immediate(guildId, input);
     },
 
     /**
