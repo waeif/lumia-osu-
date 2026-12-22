@@ -94,3 +94,46 @@ function captureError(fn) {
   }
   throw new Error('Hata bekleniyordu ama fırlatılmadı');
 }
+
+describe('loadConfig — osu! IRC (Faz 8)', () => {
+  const IRC = { OSU_IRC_USERNAME: 'Lumia Bot', OSU_IRC_PASSWORD: 'sahte-irc-sifresi-123' };
+
+  it('ikisi de boşsa lobi kapalı (osuIrc null), bot açılır', () => {
+    expect(loadConfig(VALID).osuIrc).toBeNull();
+    expect(loadConfig({ ...VALID, OSU_IRC_USERNAME: ' ', OSU_IRC_PASSWORD: '' }).osuIrc).toBeNull();
+  });
+
+  it('ikisi de doluysa açık; eşzamanlı lobi varsayılanı 4', () => {
+    expect(loadConfig({ ...VALID, ...IRC }).osuIrc).toEqual({
+      username: 'Lumia Bot',
+      password: 'sahte-irc-sifresi-123',
+      maxLobbies: 4,
+    });
+    expect(loadConfig({ ...VALID, ...IRC, OSU_IRC_MAX_LOBBIES: '2' }).osuIrc.maxLobbies).toBe(2);
+  });
+
+  it('yalnızca biri doluysa açılışta hata; şifre mesaja yazılmaz', () => {
+    expect(() => loadConfig({ ...VALID, OSU_IRC_USERNAME: 'Lumia' })).toThrow(
+      /OSU_IRC_PASSWORD eksik/,
+    );
+    try {
+      loadConfig({ ...VALID, OSU_IRC_PASSWORD: IRC.OSU_IRC_PASSWORD });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      expect(error.message).toContain('OSU_IRC_USERNAME eksik');
+      expect(error.message).not.toContain(IRC.OSU_IRC_PASSWORD);
+    }
+  });
+
+  it('OSU_IRC_MAX_LOBBIES 1–20 dışını ve geçersiz kullanıcı adını reddeder', () => {
+    for (const value of ['0', '21', 'dört', '-1', '2.5']) {
+      expect(() => loadConfig({ ...VALID, ...IRC, OSU_IRC_MAX_LOBBIES: value })).toThrow(
+        /OSU_IRC_MAX_LOBBIES/,
+      );
+    }
+    expect(() => loadConfig({ ...VALID, ...IRC, OSU_IRC_USERNAME: 'a\r\nQUIT' })).toThrow(
+      /OSU_IRC_USERNAME geçerli/,
+    );
+  });
+});
