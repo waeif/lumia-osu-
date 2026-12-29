@@ -7,7 +7,7 @@
 
 ## Puanlama Kuralları
 
-- Başlangıç puanı **1000**, taban **100**; her mod (1v1, 2v2) için **ayrı ELO**
+- Başlangıç puanı **1000** (Faz 8'de **1450** oldu), taban **100**; her mod (1v1, 2v2) için **ayrı ELO**
 - Beklenen skor: `E = 1 / (1 + 10^((Rakip − Oyuncu) / 400))`; yeni puan: `R' = R + K × (S − E)`
 - `K = 32` (moddaki ilk 10 maçta `K = 40`); puanlar tam sayıya yuvarlanır
 - 2v2: rakip puanı karşı takımın ortalaması, her oyuncu kendi puanıyla hesaplanır

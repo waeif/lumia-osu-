@@ -3,6 +3,7 @@ import { UserError } from '../../src/lib/errors.js';
 import { createQueueService, SCAN_INTERVAL_MS } from '../../src/services/queueService.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const silent = { info() {}, warn() {}, error() {} };
 
@@ -109,9 +110,9 @@ describe('queueService.scan', () => {
   it('ELO farkı büyükse bekler; aralık genişleyince eşleşir', async () => {
     t.db
       .prepare(
-        "INSERT INTO player_ratings (guild_id, mode, player_id, elo) VALUES (?, '1v1', ?, 1160)",
+        "INSERT INTO player_ratings (guild_id, mode, player_id, elo) VALUES (?, '1v1', ?, ?)",
       )
-      .run(GUILD_A, players[1].id);
+      .run(GUILD_A, players[1].id, STARTING_ELO + 160);
     join(players[0]);
     join(players[1]);
     expect(await queue.scan()).toEqual([]);

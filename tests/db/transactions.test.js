@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const ORGANIZER = '100000000000000001';
 const T0 = '2026-12-16T10:00:00.000Z';
@@ -234,7 +235,7 @@ describe('confirmMatchResult', () => {
   it('turnuva maçı ELO’yu etkilemez (Faz 7 kararı); ratingChanges kabul edilmez', () => {
     const s = started();
     confirm({ matchId: s.m1, winnerId: s.p1.id, player1Score: 2, player2Score: 0 });
-    expect(repos.ratings.getOrDefault(GUILD_A, s.p1.id).elo).toBe(1000);
+    expect(repos.ratings.getOrDefault(GUILD_A, s.p1.id).elo).toBe(STARTING_ELO);
     expect(t.db.prepare('SELECT COUNT(*) AS n FROM rating_history').get().n).toBe(0);
     expect(() =>
       confirm({

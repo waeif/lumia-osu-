@@ -162,7 +162,7 @@ Satır yoksa varsayılan: organizatör = yalnızca `ManageGuild` sahipleri, duyu
 - Bir maça birden fazla bildirim gelebilir (ters bildirim → itiraz); kim neyi bildirdi kaybolmaz.
 
 ### `player_ratings` — sunucu ve mod bazlı ELO (migration 002)
-- PK `(guild_id, mode, player_id)`, `mode` CHECK: `1v1 | 2v2`, `elo` varsayılan 1000, taban 100.
+- PK `(guild_id, mode, player_id)`, `mode` CHECK: `1v1 | 2v2`, `elo` taban 100. Başlangıç değeri koddaki `STARTING_ELO` (**1450**); satır ilk puanlı maçta açıkça yazılır, şemadaki `DEFAULT 1000` kullanılmaz.
 - ELO yalnızca **eşleştirme maçlarından** değişir (21.12.2026 kararı); 002 öncesi satırlar `1v1` olarak taşındı.
 - **Neden sunucu bazlı:** bir sunucudaki maçlar başka sunucunun sıralamasını etkilemesin. Güncel değer `rating_history`'den her seferinde hesaplanmaz (`/siralama` hızlı kalsın).
 

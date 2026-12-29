@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, GUILD_A, GUILD_B } from '../../helpers/db.js';
+import { STARTING_ELO } from '../../../src/db/repositories/ratingRepository.js';
 
 const ORGANIZER = '100000000000000001';
 const NOW = '2026-12-16T12:00:00.000Z';
@@ -123,9 +124,9 @@ describe('participantRepository listeleri', () => {
   it('listPage: önce sunucu ELO’su (yüksekten düşüğe), eşitlikte rank; başka sunucunun ELO’su sayılmaz', () => {
     const tId = tournament(8);
     const [a, b, c, d] = [1, 2, 3, 4].map(player);
-    repos.participants.add(GUILD_A, tId, a.id, 10, NOW); // ELO yok → 1000
-    repos.participants.add(GUILD_A, tId, b.id, 500, NOW); // ELO 1200
-    repos.participants.add(GUILD_A, tId, c.id, 5, NOW); // ELO 900
+    repos.participants.add(GUILD_A, tId, a.id, 10, NOW); // ELO yok → başlangıç
+    repos.participants.add(GUILD_A, tId, b.id, 500, NOW); // başlangıç + 200
+    repos.participants.add(GUILD_A, tId, c.id, 5, NOW); // başlangıç − 100
     repos.participants.add(GUILD_A, tId, d.id, 1, NOW); // yalnızca GUILD_B'de ELO 2000
     const setElo = (guildId, playerId, elo) =>
       t.db
@@ -133,16 +134,16 @@ describe('participantRepository listeleri', () => {
           "INSERT INTO player_ratings (guild_id, mode, player_id, elo) VALUES (?, '1v1', ?, ?)",
         )
         .run(guildId, playerId, elo);
-    setElo(GUILD_A, b.id, 1200);
-    setElo(GUILD_A, c.id, 900);
+    setElo(GUILD_A, b.id, STARTING_ELO + 200);
+    setElo(GUILD_A, c.id, STARTING_ELO - 100);
     setElo(GUILD_B, d.id, 2000);
 
     const { items } = repos.participants.listPage(GUILD_A, tId);
     expect(items.map((r) => [r.playerId, r.elo])).toEqual([
-      [b.id, 1200],
-      [d.id, 1000], // eşit ELO: rank #1
-      [a.id, 1000], // rank #10
-      [c.id, 900],
+      [b.id, STARTING_ELO + 200],
+      [d.id, STARTING_ELO], // eşit ELO: rank #1
+      [a.id, STARTING_ELO], // rank #10
+      [c.id, STARTING_ELO - 100],
     ]);
   });
 
@@ -184,14 +185,14 @@ describe('participantRepository listeleri', () => {
         playerId: a.id,
         osuRank: 450,
         osuRankAtJoin: 500,
-        elo: 1000,
+        elo: STARTING_ELO,
         joinedAt: '2026-12-16T10:00:00.000Z',
       },
       {
         playerId: b.id,
         osuRank: null,
         osuRankAtJoin: 300,
-        elo: 1000,
+        elo: STARTING_ELO,
         joinedAt: '2026-12-16T11:00:00.000Z',
       },
     ]);

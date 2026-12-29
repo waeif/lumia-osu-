@@ -6,6 +6,7 @@ import { handleCommand } from '../../src/interactions/commandHandler.js';
 import { createRankedMatchService } from '../../src/services/rankedMatchService.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const quietLogger = () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() });
 
@@ -59,7 +60,7 @@ describe('/gecmis', () => {
     const lines = payload.embeds[0].data.description.split('\n');
     expect(lines[0]).toContain(`**#${second}** ⚔️ 1v1 · ❌ Mağlubiyet **0–2** vs oyuncu3 · 📈 −`);
     expect(lines[1]).toContain(
-      `**#${first}** ⚔️ 1v1 · ✅ Galibiyet **3–1** vs oyuncu2 · 📈 +20 → 1020`,
+      `**#${first}** ⚔️ 1v1 · ✅ Galibiyet **3–1** vs oyuncu2 · 📈 +20 → ${STARTING_ELO + 20}`,
     );
     expect(payload.embeds[0].data.description).toContain('2 maç'); // başka sunucu sayılmaz
   });

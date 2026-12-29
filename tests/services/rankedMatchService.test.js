@@ -3,6 +3,7 @@ import { UserError } from '../../src/lib/errors.js';
 import { createRankedMatchService } from '../../src/services/rankedMatchService.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const NOW = Date.parse('2026-12-21T12:00:00.000Z');
 
@@ -31,8 +32,8 @@ const setVeteran = (playerId, mode, elo, n = 10) =>
 
 describe('rankedMatchService.complete', () => {
   it('kabul kriteri: eşit puanlı 10+ maçlı oyuncular — kazanan +16, kaybeden −16', () => {
-    setVeteran(p1.id, '1v1', 1000);
-    setVeteran(p2.id, '1v1', 1000);
+    setVeteran(p1.id, '1v1', STARTING_ELO);
+    setVeteran(p2.id, '1v1', STARTING_ELO);
     const id = seedRankedMatch(t, GUILD_A, '1v1', [[p1.id], [p2.id]]);
     const { match, results } = service.complete({
       guildId: GUILD_A,
@@ -52,11 +53,11 @@ describe('rankedMatchService.complete', () => {
       [p2.id, 16],
     ]);
     expect(repos.ratings.getOrDefault(GUILD_A, p2.id, '1v1')).toMatchObject({
-      elo: 1016,
+      elo: STARTING_ELO + 16,
       wins: 11,
     });
     expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1')).toMatchObject({
-      elo: 984,
+      elo: STARTING_ELO - 16,
       losses: 1,
     });
     // Geçmiş aynı işlemde yazıldı; denetim kaydında ELO değişimi var.
@@ -78,10 +79,10 @@ describe('rankedMatchService.complete', () => {
     ]);
     service.complete({ guildId: GUILD_A, matchId: id, team1Score: 2, team2Score: 0, actorId: 'x' });
     for (const p of [p1, p2]) {
-      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(1020); // K = 40
+      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(STARTING_ELO + 20); // K = 40
     }
     for (const p of [p3, p4]) {
-      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(980);
+      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(STARTING_ELO - 20);
     }
     expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1').matchesPlayed).toBe(0);
   });
@@ -91,7 +92,7 @@ describe('rankedMatchService.complete', () => {
     const input = { guildId: GUILD_A, matchId: id, team1Score: 2, team2Score: 1, actorId: 'x' };
     service.complete(input);
     expect(() => service.complete(input)).toThrow(UserError);
-    expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1').elo).toBe(1020);
+    expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1').elo).toBe(STARTING_ELO + 20);
   });
 
   it('beraberlik ve başka sunucunun maçı reddedilir', () => {
@@ -136,11 +137,14 @@ describe('transactions.completeRankedMatch', () => {
         team1Score: 2,
         team2Score: 0,
         actorId: 'x',
-        ratingChanges: [change(p1.id, 1000, 1020, 'win'), change(p2.id, 1234, 1200, 'loss')],
+        ratingChanges: [
+          change(p1.id, STARTING_ELO, STARTING_ELO + 20, 'win'),
+          change(p2.id, 1234, 1200, 'loss'),
+        ],
       }),
     ).toThrow(/uyuşmazlığı/);
     expect(repos.rankedMatches.findById(GUILD_A, id).status).toBe('lobi_bekliyor');
-    expect(repos.ratings.getOrDefault(GUILD_A, p1.id).elo).toBe(1000);
+    expect(repos.ratings.getOrDefault(GUILD_A, p1.id).elo).toBe(STARTING_ELO);
     expect(t.db.prepare('SELECT COUNT(*) AS n FROM rating_history').get().n).toBe(0);
   });
 
@@ -151,8 +155,8 @@ describe('transactions.completeRankedMatch', () => {
       playerId,
       mode: '1v1',
       rankedMatchId: id,
-      eloBefore: 1000,
-      eloAfter: 1000,
+      eloBefore: STARTING_ELO,
+      eloAfter: STARTING_ELO,
       reason: 'mac',
       outcome,
     });
@@ -212,7 +216,7 @@ describe('geçici sonuç yolu: report / confirm / dispute', () => {
       status: 'lobi_bekliyor',
     });
     expect(outcome.key).toMatch(new RegExp(`^${id}-[0-9a-z]+$`));
-    expect(repos.ratings.getOrDefault(GUILD_A, p3.id, '2v2').elo).toBe(1000);
+    expect(repos.ratings.getOrDefault(GUILD_A, p3.id, '2v2').elo).toBe(STARTING_ELO);
   });
 
   it('kabul kriteri yolu: rakip onaylayınca ELO güncellenir', () => {
@@ -221,7 +225,7 @@ describe('geçici sonuç yolu: report / confirm / dispute', () => {
     expect(match).toMatchObject({ status: 'tamamlandi', winnerTeam: 1, confirmedBy: p4.discordId });
     expect(match.reportedBy).toBeNull();
     expect(results.find((r) => r.playerId === p1.id).delta).toBe(20);
-    expect(repos.ratings.getOrDefault(GUILD_A, p4.id, '2v2').elo).toBe(980);
+    expect(repos.ratings.getOrDefault(GUILD_A, p4.id, '2v2').elo).toBe(STARTING_ELO - 20);
   });
 
   it('kendi takımı onaylayamaz, maçta olmayan onaylayamaz', () => {

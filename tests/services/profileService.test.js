@@ -4,6 +4,7 @@ import { OsuApiError, PROFILE_CACHE_TTL_MS } from '../../src/services/osuApi.js'
 import { createProfileService } from '../../src/services/profileService.js';
 import { createTestDb, GUILD_A } from '../helpers/db.js';
 import { linkedPlayer } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 let t, clock, osuApi, service, player;
 beforeEach(() => {
@@ -46,8 +47,8 @@ describe('getProfile', () => {
       osuRank: 1000,
       stale: false,
       ratings: {
-        '1v1': { elo: 1000, matchesPlayed: 0, rank: null },
-        '2v2': { elo: 1000, matchesPlayed: 0, rank: null },
+        '1v1': { elo: STARTING_ELO, matchesPlayed: 0, rank: null },
+        '2v2': { elo: STARTING_ELO, matchesPlayed: 0, rank: null },
       },
     });
   });
@@ -108,9 +109,9 @@ describe('getProfile', () => {
          VALUES ('222222222222222222', '1v1', ?, 1300, 3, 3, 0)`,
       )
       .run(player.id);
-    expect((await get()).ratings['1v1'].elo).toBe(1000);
+    expect((await get()).ratings['1v1'].elo).toBe(STARTING_ELO);
     const other = await get({ guildId: '222222222222222222' });
     expect(other.ratings['1v1']).toMatchObject({ elo: 1300, wins: 3, rank: 1 });
-    expect(other.ratings['2v2']).toMatchObject({ elo: 1000, matchesPlayed: 0 });
+    expect(other.ratings['2v2']).toMatchObject({ elo: STARTING_ELO, matchesPlayed: 0 });
   });
 });

@@ -9,7 +9,7 @@
 import { normalizePage } from '../pagination.js';
 
 /** Hiç maç oynamamış oyuncunun ELO'su (SQL'deki varsayılanla aynı). */
-export const STARTING_ELO = 1000;
+export const STARTING_ELO = 1450;
 
 /** ELO'nun inebileceği en düşük değer (SQL CHECK ile aynı). */
 export const ELO_FLOOR = 100;
