@@ -6,6 +6,8 @@
  * verilir ve SQL'de `json_each` ile açılır; böylece SQL metni hiç değişmez, birleştirme yapılmaz.
  */
 import { isUniqueViolation } from '../errors.js';
+import { foldForSearch } from '../../lib/searchText.js';
+import { canTransition } from '../../lib/tournamentStatus.js';
 import { escapeLike } from '../pagination.js';
 
 /** @typedef {'kayit_acik' | 'kayit_kapali' | 'devam_ediyor' | 'tamamlandi' | 'iptal'} TournamentStatus */
@@ -74,6 +76,10 @@ export function createTournamentRepository(db) {
   const insert = db.prepare(`
     INSERT INTO tournaments (guild_id, name, description, max_participants, best_of, rank_min, rank_max, created_by)
     VALUES (@guildId, @name, @description, @maxParticipants, @bestOf, @rankMin, @rankMax, @createdBy)`);
+  const selectActiveCountByCreator = db.prepare(`
+    SELECT COUNT(*) AS n FROM tournaments
+     WHERE guild_id = ? AND created_by = ?
+       AND status IN ('kayit_acik', 'kayit_kapali', 'devam_ediyor')`);
   const selectById = db.prepare(
     `SELECT ${TOURNAMENT_COLUMNS} FROM tournaments WHERE guild_id = ? AND id = ?`,
   );
@@ -82,7 +88,8 @@ export function createTournamentRepository(db) {
       FROM tournaments
      WHERE guild_id = @guildId
        AND status IN (SELECT value FROM json_each(@statuses))
-       AND name LIKE @pattern ESCAPE '\\'
+       AND (@createdBy IS NULL OR created_by = @createdBy)
+       AND lumia_fold(name) LIKE @pattern ESCAPE '\\'
      ORDER BY created_at DESC, id DESC
      LIMIT ${AUTOCOMPLETE_LIMIT}`);
   // Koşullu güncelleme: durum hâlâ beklenen değerdeyse değişir. Aynı anda iki istek gelirse
@@ -139,24 +146,38 @@ export function createTournamentRepository(db) {
     },
 
     /**
-     * Otomatik tamamlama: ada göre arar, en yeni turnuvalar önce, en fazla 25 sonuç.
+     * Kişinin bu sunucuda açtığı bitmemiş turnuva sayısı (kişi başı sınır için).
+     * @param {string} guildId
+     * @param {string} discordId
+     * @returns {number}
+     */
+    countActiveByCreator(guildId, discordId) {
+      return selectActiveCountByCreator.get(guildId, discordId).n;
+    },
+
+    /**
+     * Otomatik tamamlama: ada göre arar (Türkçe harf ve büyük/küçük harf duyarsız: "kis" →
+     * "Kış Kupası"), en yeni turnuvalar önce, en fazla 25 sonuç.
      * @param {string} guildId
      * @param {TournamentStatus | TournamentStatus[]} statuses
      * @param {string} [query] Kullanıcının yazdığı metin (boşsa hepsi)
+     * @param {string | null} [createdBy] Verilirse yalnızca bu kişinin açtığı turnuvalar
      * @returns {{ id: number, name: string, status: TournamentStatus }[]}
      */
-    listForAutocomplete(guildId, statuses, query = '') {
+    listForAutocomplete(guildId, statuses, query = '', createdBy = null) {
       return selectForAutocomplete.all({
         guildId,
         statuses: toJsonList(statuses),
-        pattern: `%${escapeLike(query.trim())}%`,
+        createdBy,
+        pattern: `%${escapeLike(foldForSearch(query.trim()))}%`,
       });
     },
 
     /**
      * Durumu yalnızca şu anki durum `from` içindeyse değiştirir.
      * `devam_ediyor` olunca started_at, `tamamlandi`/`iptal` olunca finished_at yazılır.
-     * Hangi geçişin kurallara uygun olduğu servis katmanında (`canTransition`) kontrol edilir.
+     * Kural dışı bir geçiş (ör. `iptal → kayit_acik`) istenirse hiçbir şey yazılmaz ve hata
+     * fırlatılır: bu bir programlama hatasıdır, kullanıcıya uygun mesajı servis katmanı seçer.
      * @param {string} guildId
      * @param {number} id
      * @param {TournamentStatus | TournamentStatus[]} from
@@ -165,6 +186,11 @@ export function createTournamentRepository(db) {
      * @returns {boolean} false: turnuva yok veya durumu beklenen değil (ör. başkası önce değiştirdi)
      */
     transitionStatus(guildId, id, from, to, now = new Date().toISOString()) {
+      for (const source of Array.isArray(from) ? from : [from]) {
+        if (!canTransition(source, to)) {
+          throw new Error(`Kural dışı turnuva durum geçişi: ${source} → ${to}`);
+        }
+      }
       return updateStatus.run({ guildId, id, from: toJsonList(from), to, now }).changes === 1;
     },
 

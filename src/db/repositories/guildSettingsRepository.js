@@ -1,14 +1,15 @@
 /**
  * guild_settings tablosu — sunucu ayarları.
- * Satır yoksa varsayılanlar geçerlidir: organizatör = yalnızca "Sunucuyu Yönet" izni olanlar,
- * duyuru kanalı = komutun kullanıldığı kanal.
+ * Satır yoksa varsayılanlar geçerlidir: duyuru kanalı = komutun kullanıldığı kanal.
+ * (`organizer_role_id` kolonu Faz 6'dan beri kullanılmaz: organizatör rolü kaldırıldı, turnuvayı
+ * açan kişi ve sunucu yöneticileri yönetir.)
  */
 
 /**
  * @typedef {object} GuildSettings
  * @property {string} guildId
- * @property {string | null} organizerRoleId
  * @property {string | null} registrationChannelId
+ * @property {string | null} matchmakingChannelId Eşleşme duyuruları (Faz 7)
  * @property {string} updatedBy
  * @property {string} updatedAt
  */
@@ -19,23 +20,24 @@
 export function createGuildSettingsRepository(db) {
   const select = db.prepare(`
     SELECT guild_id                AS guildId,
-           organizer_role_id       AS organizerRoleId,
            registration_channel_id AS registrationChannelId,
+           matchmaking_channel_id  AS matchmakingChannelId,
            updated_by              AS updatedBy,
            updated_at              AS updatedAt
       FROM guild_settings
      WHERE guild_id = ?`);
-  const upsertOrganizerRole = db.prepare(`
-    INSERT INTO guild_settings (guild_id, organizer_role_id, updated_by, updated_at)
-    VALUES (@guildId, @value, @actorId, @now)
-    ON CONFLICT (guild_id) DO UPDATE
-       SET organizer_role_id = excluded.organizer_role_id,
-           updated_by = excluded.updated_by, updated_at = excluded.updated_at`);
   const upsertRegistrationChannel = db.prepare(`
     INSERT INTO guild_settings (guild_id, registration_channel_id, updated_by, updated_at)
     VALUES (@guildId, @value, @actorId, @now)
     ON CONFLICT (guild_id) DO UPDATE
        SET registration_channel_id = excluded.registration_channel_id,
+           updated_by = excluded.updated_by, updated_at = excluded.updated_at`);
+
+  const upsertMatchmakingChannel = db.prepare(`
+    INSERT INTO guild_settings (guild_id, matchmaking_channel_id, updated_by, updated_at)
+    VALUES (@guildId, @value, @actorId, @now)
+    ON CONFLICT (guild_id) DO UPDATE
+       SET matchmaking_channel_id = excluded.matchmaking_channel_id,
            updated_by = excluded.updated_by, updated_at = excluded.updated_at`);
 
   return {
@@ -49,22 +51,22 @@ export function createGuildSettingsRepository(db) {
 
     /**
      * @param {string} guildId
-     * @param {string | null} roleId null: organizatör rolü kaldırılır
-     * @param {string} actorId Değişikliği yapan Discord kullanıcısı
-     * @param {string} [now]
-     */
-    setOrganizerRole(guildId, roleId, actorId, now = new Date().toISOString()) {
-      upsertOrganizerRole.run({ guildId, value: roleId, actorId, now });
-    },
-
-    /**
-     * @param {string} guildId
      * @param {string | null} channelId null: duyurular komutun kullanıldığı kanala gider
      * @param {string} actorId
      * @param {string} [now]
      */
     setRegistrationChannel(guildId, channelId, actorId, now = new Date().toISOString()) {
       upsertRegistrationChannel.run({ guildId, value: channelId, actorId, now });
+    },
+
+    /**
+     * @param {string} guildId
+     * @param {string | null} channelId null: eşleşme duyurusu kuyruğa girilen kanala gider
+     * @param {string} actorId
+     * @param {string} [now]
+     */
+    setMatchmakingChannel(guildId, channelId, actorId, now = new Date().toISOString()) {
+      upsertMatchmakingChannel.run({ guildId, value: channelId, actorId, now });
     },
   };
 }

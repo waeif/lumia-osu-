@@ -1,15 +1,12 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 16.12.2026 · **Son biten faz:** 4 (osu! API ve hesap bağlama) ✅ · Dal: `claude/fervent-wright-s37wri`
+**Tarih:** 29.12.2026 · **Faz:** 9 🟡 (ban/pick + otomatik sonuç kodlandı, 870 test; gerçek lobide deneme bekleniyor) · Dal: `claude/zealous-gates-si08nz`
 
-## Tamamlananlar (Faz 4)
-- `services/osuApi.js` (token, 5 sn zaman aşımı, 429/404/5xx, 5 dk önbellek), `osuErrors.js`, `accountService.js`, `profileService.js`
-- `/hesap bagla`, `/hesap dogrula` + ✅ Doğrula, `/hesap kaldir` (5 dk onay), `/profil`; `interactions/buttonHandler.js`
-- 252 test; öğrenci gerçek osu! API + Discord ile 3 kabul kriterini doğruladı (Konum alanı çalışıyor)
-
-## Notlar
-- Kodu güncelledikten sonra botu Ctrl+C ile kapatıp yeniden başlat (eski kopya "komut artık kullanılmıyor" der)
-- Kaydı açık turnuvaya kayıtlı oyuncu hesabını kaldırabilir; kaydın ne olacağına Faz 5'te karar ver
+## Son yapılanlar
+- RomAI 1400–1500 havuzları (`npm run havuz-yukle -- data/havuzlar/romai-1400-1500.json`), başlangıç ELO 1450, oylamada 6 havuz
+- Faz 9: lobide `ban`/`pick`, Lumia `!mp map/mods/start`, skor BanchoBot'tan, her map sonrası `a (1) - b (0)`, BO7 + TB, sonuç ve ELO otomatik
+- `/mac sonuc` kaldırıldı; osu! bağlantısı/havuz yoksa `/eslestir` maç kurmaz; lobi açılamazsa, bağlantı koparsa veya bot yeniden başlarsa maç iptal
 
 ## Sıradaki adım
-- Faz 4 PR'ı → `main`; sonra Faz 5 — turnuva modülü (`yol-haritasi/faz-5.md`)
+- `npm run deploy-commands` (`/mac sonuc` Discord'dan kalkar) → iki arkadaşla gerçek 1v1 (IRC hesabı lobiyi yönetir, oynamaz)
+- Faz 9 kalanlar: yetki matrisi kontrolü, bekleme süreleri, `unhandledRejection`, entegrasyon testi, `docs/test-senaryolari.md`, `npm audit`
