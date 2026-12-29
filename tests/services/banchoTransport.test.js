@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LobbyCreateError, createBanchoTransport } from '../../src/services/banchoTransport.js';
+import {
+  CLOSE_ATTEMPTS,
+  CLOSE_RETRY_MS,
+  LobbyCreateError,
+  createBanchoTransport,
+} from '../../src/services/banchoTransport.js';
 
 let irc, transport, events;
 beforeEach(() => {
@@ -73,12 +78,43 @@ describe('createBanchoTransport', () => {
     ]);
   });
 
-  it('closeLobby: !mp close ve kanaldan çıkış; bağlantı kopunca dinleyici çağrılır', () => {
+  const closes = () => irc.say.mock.calls.filter(([, text]) => text === '!mp close').length;
+
+  it('closeLobby: kanaldan ancak BanchoBot kapanışı onaylayınca çıkılır', () => {
+    transport.closeLobby('#mp_5');
+    transport.closeLobby('#mp_5'); // ikinci istek yeniden göndermez
+    expect(irc.say.mock.calls).toEqual([['#mp_5', '!mp close']]);
+    expect(irc.part).not.toHaveBeenCalled();
+    irc.emit('message', { from: 'oyuncu1', target: '#mp_5', text: 'Closed the match' });
+    expect(irc.part).not.toHaveBeenCalled(); // oyuncunun yazdığı onay sayılmaz
+    irc.emit('message', { from: 'BanchoBot', target: '#mp_5', text: 'Closed the match' });
+    expect(irc.part).toHaveBeenCalledWith('#mp_5');
+    vi.advanceTimersByTime(CLOSE_RETRY_MS * 5);
+    expect(closes()).toBe(1);
+  });
+
+  it('closeLobby: onay gelmezse 3 kez dener, sonra bırakır; bağlantı yokken hak harcanmaz', () => {
+    irc.connected = false;
+    transport.closeLobby('#mp_5');
+    vi.advanceTimersByTime(CLOSE_RETRY_MS * 4);
+    expect(closes()).toBe(0);
+    irc.connected = true;
+    vi.advanceTimersByTime(CLOSE_RETRY_MS * 10);
+    expect(closes()).toBe(CLOSE_ATTEMPTS);
+    expect(irc.part).toHaveBeenCalledTimes(1);
+  });
+
+  it('closeLobby (stale): eski lobinin kanalına yeniden girer ve bir kez dener', () => {
+    transport.closeLobby('#mp_5', { stale: true });
+    expect(irc.join).toHaveBeenCalledWith('#mp_5');
+    vi.advanceTimersByTime(CLOSE_RETRY_MS * 5);
+    expect(closes()).toBe(1);
+    expect(irc.part).toHaveBeenCalledWith('#mp_5');
+  });
+
+  it('bağlantı kopunca dinleyici çağrılır', () => {
     const onDisconnect = vi.fn();
     transport.onDisconnect(onDisconnect);
-    transport.closeLobby('#mp_5');
-    expect(irc.say).toHaveBeenCalledWith('#mp_5', '!mp close');
-    expect(irc.part).toHaveBeenCalledWith('#mp_5');
     irc.emit('disconnected', {});
     expect(onDisconnect).toHaveBeenCalledOnce();
   });

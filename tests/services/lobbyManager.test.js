@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LOBBY_CANCEL_REASONS, createLobbyManager } from '../../src/services/lobbyManager.js';
+import {
+  LEFTOVER_WINDOW_MS,
+  LOBBY_CANCEL_REASONS,
+  createLobbyManager,
+} from '../../src/services/lobbyManager.js';
 import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 import {
   JOIN_TIMEOUT_MS,
@@ -196,6 +200,29 @@ describe('lobi akışı (sahte lobi)', () => {
     vi.advanceTimersByTime(VOTE_TIMEOUT_MS);
     expect(dbMatch(id).mapPoolName).toBe('Orta'); // random () => 0 → ilk seçenek
     expect(lastView(id).phase).toBe('pick');
+  });
+});
+
+describe('açık kalan lobiler', () => {
+  it('bot kapanırken açık lobi kapatılır; yeniden açılınca son lobiler temizlenir', async () => {
+    const id = match1v1();
+    manager.enqueue({ guildId: GUILD_A, matchId: id });
+    const lobbyId = await transport.confirmCreate();
+    manager.closeLeftovers(); // süren maçın lobisine dokunmaz
+    expect(transport.closed).toEqual([]);
+    expect(manager.stop()).toBe(1);
+    expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
+    expect(manager.stop()).toBe(0);
+
+    transport.closed.length = 0;
+    manager = makeManager();
+    manager.closeLeftovers();
+    expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
+
+    transport.closed.length = 0;
+    vi.advanceTimersByTime(LEFTOVER_WINDOW_MS + 60_000);
+    manager.closeLeftovers();
+    expect(transport.closed).toEqual([]); // 24 saatten eski
   });
 });
 
