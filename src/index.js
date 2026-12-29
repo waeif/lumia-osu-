@@ -157,6 +157,13 @@ client.once(Events.ClientReady, (readyClient) => {
   // Önceki çalışmadan kalan maçların lobileri artık yok: iptal edilir (ELO değişmez).
   void cancelInterruptedMatches();
   queue.start();
+  // İlk bağlantıda, önceki çalışmadan açık kalmış lobiler kapatılır.
+  let leftoversClosed = false;
+  osuIrc?.on('ready', () => {
+    if (leftoversClosed) return;
+    leftoversClosed = true;
+    lobbies?.closeLeftovers();
+  });
   osuIrc?.start();
   void expireStaleMatches();
   expiryTimer = setInterval(() => void expireStaleMatches(), EXPIRY_SCAN_MS);
@@ -188,7 +195,8 @@ async function shutdown(signal) {
   logger.info({ signal }, 'Lumia kapanıyor');
   queue.stop();
   if (expiryTimer) clearInterval(expiryTimer);
-  lobbies?.stop();
+  // Açık lobilere `!mp close` gider; komutların osu!'ya ulaşması için kısa süre beklenir.
+  if (lobbies?.stop() > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
   osuIrc?.stop();
   await client.destroy();
   // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.

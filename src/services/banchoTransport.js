@@ -7,7 +7,9 @@
  * @property {(title: string) => Promise<{ lobbyId: number, channel: string }>} createLobby
  *   `!mp make <ad>`; BanchoBot'un "Created the tournament match" yanıtıyla çözülür
  * @property {(channel: string, text: string) => void} say
- * @property {(channel: string) => void} closeLobby `!mp close` ve kanaldan çıkış
+ * @property {(channel: string, options?: { stale?: boolean }) => void} closeLobby `!mp close`;
+ *   BanchoBot onaylayınca kanaldan çıkılır, onay gelmezse tekrar denenir. `stale`: önceki
+ *   çalışmadan kalan lobi (kanala yeniden girilir, tek deneme)
  * @property {(handler: (lobbyId: number, event: import('./lobbyMachine.js').LobbyEvent) => void) => void} onLobbyEvent
  * @property {(handler: () => void) => void} onDisconnect Bağlantı koptu (veya şifre reddedildi)
  */
@@ -15,6 +17,9 @@ import { BANCHO_BOT, lobbyIdOf, parseBanchoMessage, sameUser } from './banchoPar
 
 /** BanchoBot `!mp make` yanıtını bu kadar bekler. */
 export const CREATE_TIMEOUT_MS = 15_000;
+/** `!mp close` onayı bu kadar beklenir, gelmezse yeniden gönderilir. */
+export const CLOSE_RETRY_MS = 15_000;
+export const CLOSE_ATTEMPTS = 3;
 
 export class LobbyCreateError extends Error {
   /** @param {'baglanti_yok' | 'sinir' | 'zaman_asimi'} reason */
@@ -38,6 +43,30 @@ export function createBanchoTransport({ irc, createTimeoutMs = CREATE_TIMEOUT_MS
   const lobbyHandlers = [];
   /** @type {(() => void)[]} */
   const disconnectHandlers = [];
+
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} Kapanış onayı beklenen kanallar */
+  const closing = new Map();
+
+  function finishClose(channel) {
+    clearTimeout(closing.get(channel));
+    closing.delete(channel);
+    irc.part(channel);
+  }
+
+  /** Bağlantı yokken deneme hakkı harcanmaz; kanala yeniden bağlanınca girilir. */
+  function sendClose(channel, attemptsLeft) {
+    let left = attemptsLeft;
+    if (irc.connected) {
+      irc.say(channel, '!mp close');
+      left -= 1;
+    }
+    const timer = setTimeout(() => {
+      if (left <= 0) finishClose(channel);
+      else sendClose(channel, left);
+    }, CLOSE_RETRY_MS);
+    timer.unref?.();
+    closing.set(channel, timer);
+  }
 
   function settle(entry) {
     clearTimeout(entry.timer);
@@ -73,6 +102,7 @@ export function createBanchoTransport({ irc, createTimeoutMs = CREATE_TIMEOUT_MS
     if (sameUser(from, BANCHO_BOT)) {
       const parsed = parseBanchoMessage(text);
       event = parsed && { type: 'bancho', event: parsed };
+      if (parsed?.type === 'closed' && closing.has(target)) finishClose(target);
     } else {
       event = { type: 'chat', from, text };
     }
@@ -109,9 +139,10 @@ export function createBanchoTransport({ irc, createTimeoutMs = CREATE_TIMEOUT_MS
       irc.say(channel, text);
     },
 
-    closeLobby(channel) {
-      irc.say(channel, '!mp close');
-      irc.part(channel);
+    closeLobby(channel, { stale = false } = {}) {
+      if (closing.has(channel)) return;
+      if (stale) irc.join(channel);
+      sendClose(channel, stale ? 1 : CLOSE_ATTEMPTS);
     },
 
     onLobbyEvent(handler) {

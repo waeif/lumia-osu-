@@ -178,6 +178,13 @@ export function createRankedMatchRepository(db) {
       FROM ranked_matches
      WHERE status IN ('lobi_bekliyor', 'devam_ediyor') AND created_at < ?
      ORDER BY id`);
+  // Açılışta kapatılacak eski osu! lobileri (tüm sunucular), en yeni önce.
+  const selectRecentLobbies = db.prepare(`
+    SELECT lobby_id AS lobbyId
+      FROM ranked_matches
+     WHERE lobby_id IS NOT NULL AND created_at >= ?
+     ORDER BY id DESC
+     LIMIT ?`);
   const selectHistory = db.prepare(`
     SELECT m.id AS rankedMatchId,
            m.mode,
@@ -322,6 +329,16 @@ export function createRankedMatchRepository(db) {
      */
     staleActive(before) {
       return selectStaleActive.all(before);
+    },
+
+    /**
+     * Verilen andan sonra kurulmuş maçların osu! lobi ID'leri, en yeni önce (açılış temizliği).
+     * @param {string} since ISO 8601
+     * @param {number} limit
+     * @returns {number[]}
+     */
+    recentLobbyIds(since, limit) {
+      return selectRecentLobbies.all(since, limit).map((r) => r.lobbyId);
     },
 
     /**

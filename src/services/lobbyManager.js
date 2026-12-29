@@ -39,6 +39,10 @@ export const LOBBY_CANCEL_REASONS = Object.freeze({
   disconnected: 'Lumia’nın osu! bağlantısı maç sırasında koptu.',
 });
 
+/** Açılışta bu kadar geriye bakılıp önceki çalışmadan kalan lobiler kapatılır. */
+export const LEFTOVER_WINDOW_MS = 24 * 60 * 60_000;
+export const LEFTOVER_LIMIT = 10;
+
 /** `/eslestir` reddi: osu! bağlantısı yok. */
 export const notConnectedError = () =>
   new UserError(
@@ -401,15 +405,35 @@ export function createLobbyManager({
       return lobby ? viewOf(lobby) : null;
     },
 
-    /** Kapanışta tüm zamanlayıcıları durdurur. */
+    /**
+     * Bot açılınca (osu! bağlantısı ilk hazır olduğunda) bir kez: önceki çalışmadan açık kalmış
+     * olabilecek son lobiler kapatılır. Zaten kapanmış lobide komut etkisizdir.
+     */
+    closeLeftovers() {
+      const since = new Date(Date.now() - LEFTOVER_WINDOW_MS).toISOString();
+      for (const lobbyId of repos.rankedMatches.recentLobbyIds(since, LEFTOVER_LIMIT)) {
+        if (!byLobbyId.has(lobbyId)) transport.closeLobby(`#mp_${lobbyId}`, { stale: true });
+      }
+    },
+
+    /**
+     * Kapanış: açık lobiler kapatılır, zamanlayıcılar durur.
+     * @returns {number} Kapatma komutu gönderilen lobi sayısı
+     */
     stop() {
+      let closed = 0;
       for (const lobby of active.values()) {
+        if (lobby.channel) {
+          transport.closeLobby(lobby.channel);
+          closed += 1;
+        }
         clearTimeout(lobby.timer);
         clearTimeout(lobby.leaveTimer);
       }
       active.clear();
       byLobbyId.clear();
       waiting.length = 0;
+      return closed;
     },
   };
 }
