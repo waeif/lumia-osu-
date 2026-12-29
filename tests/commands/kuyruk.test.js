@@ -81,7 +81,7 @@ describe('/kuyruk', () => {
     expect(embed.title).toBe('⚔️ Bitmemiş maçın var · ⚔️ 1v1');
     expect(embed.description).toContain(`oyuncu1 (${STARTING_ELO})`);
     expect(embed.description).toContain(`oyuncu2 (${STARTING_ELO})`);
-    expect(embed.description).toContain('/mac sonuc');
+    expect(embed.description).toContain('sonuç ve ELO Lumia tarafından otomatik yazılır');
   });
 
   it('durum: başka sunucunun kuyruğundaysa sunucu adı yazmadan söyler', async () => {

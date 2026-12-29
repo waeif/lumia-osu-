@@ -1,5 +1,7 @@
 /**
  * /eslestir mod:<1v1|2v2> — eşleştirme kuyruğuna girer (Faz 7). Bağlı osu! hesabı şarttır.
+ * Maçlar osu! lobisinde oynanır (Faz 9): Lumia osu!'ya bağlı değilse veya sunucuda havuz yoksa
+ * kuyruğa alınmaz.
  * Yanıt yalnızca kişiye görünür: mod, ELO, şu anki aralık, bekleyen sayısı ve
  * ❌ Kuyruktan çık butonu. Eşleşme duyurusu kanala gider (kuyruk servisi).
  */
@@ -16,6 +18,7 @@ import { infoEmbed } from '../lib/embeds.js';
 import { requireGuild } from '../lib/permissions.js';
 import { leftQueueEmbed, queueStatusEmbed } from '../lib/rankedEmbeds.js';
 import { UserError } from '../lib/errors.js';
+import { notConnectedError } from '../services/lobbyManager.js';
 
 const NO_MENTIONS = Object.freeze({ parse: [] });
 
@@ -58,6 +61,8 @@ export async function execute(interaction, ctx) {
   if (mode !== '1v1' && mode !== '2v2') {
     throw new UserError('`mod` seçeneği geçersiz.', 'Listeden **1v1** veya **2v2** seç.');
   }
+  const blocked = ctx.lobbies ? ctx.lobbies.readiness(interaction.guildId) : notConnectedError();
+  if (blocked) throw blocked;
   const status = ctx.queue.join({
     guildId: interaction.guildId,
     discordId: interaction.user.id,

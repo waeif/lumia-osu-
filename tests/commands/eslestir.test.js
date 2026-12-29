@@ -4,6 +4,7 @@ import { buttons, data, execute, LEAVE_BUTTON_ID } from '../../src/commands/esle
 import { handleButton } from '../../src/interactions/buttonHandler.js';
 import { handleCommand } from '../../src/interactions/commandHandler.js';
 import { COLORS } from '../../src/lib/constants.js';
+import { UserError } from '../../src/lib/errors.js';
 import { createQueueService } from '../../src/services/queueService.js';
 import { createTestDb, GUILD_A } from '../helpers/db.js';
 import { linkedPlayer } from '../helpers/fixtures.js';
@@ -17,7 +18,8 @@ beforeEach(() => {
   clock = 1_800_000_000_000;
   player = linkedPlayer(t, 1);
   const queue = createQueueService({ repos: t.repos, now: () => clock, logger: quietLogger() });
-  ctx = { repos: t.repos, queue };
+  // Lobi yöneticisi hazır (osu! bağlı, havuz var); engelli durumlar ayrı testte.
+  ctx = { repos: t.repos, queue, lobbies: { readiness: () => null } };
   commands = new Map([['eslestir', { data, execute, buttons }]]);
 });
 afterEach(() => t.close());
@@ -92,6 +94,28 @@ describe('/eslestir', () => {
     const second = fakeInteraction({ mode: '2v2' });
     await handleCommand(second, commands, ctx, quietLogger());
     expect(second.reply.mock.calls[0][0].embeds[0].data.description).toContain('/kuyruk ayril');
+  });
+});
+
+describe('/eslestir: maç oynanamayacaksa kuyruğa alınmaz (Faz 9)', () => {
+  it('osu! IRC yapılandırılmamış (lobi yöneticisi yok)', async () => {
+    ctx.lobbies = null;
+    const interaction = fakeInteraction();
+    await handleCommand(interaction, commands, ctx, quietLogger());
+    const payload = interaction.reply.mock.calls[0][0];
+    expect(payload.flags).toBe(MessageFlags.Ephemeral);
+    expect(payload.embeds[0].data.description).toContain('osu!’ya bağlı değil');
+    expect(ctx.queue.status({ discordId: player.discordId })).toBeNull();
+  });
+
+  it('lobi yöneticisinin engeli (bağlantı koptu, havuz yok) aynen gösterilir', async () => {
+    ctx.lobbies = { readiness: () => new UserError('Bu sunucuda henüz map havuzu yok.', 'Ekle.') };
+    const interaction = fakeInteraction();
+    await handleCommand(interaction, commands, ctx, quietLogger());
+    expect(interaction.reply.mock.calls[0][0].embeds[0].data.description).toContain(
+      'map havuzu yok',
+    );
+    expect(ctx.queue.status({ discordId: player.discordId })).toBeNull();
   });
 });
 

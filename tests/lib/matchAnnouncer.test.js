@@ -52,7 +52,7 @@ describe('buildMatchAnnouncement', () => {
     expect(embed.title).toBe('⚔️ Eşleşme bulundu · ⚔️ 1v1');
     expect(embed.fields.map((f) => f.name)).toEqual(['1. oyuncu', '2. oyuncu']);
     expect(embed.fields[0].value).toContain(`oyuncu1 · 📈 ${STARTING_ELO}`);
-    expect(embed.description).toContain('/mac sonuc');
+    expect(embed.description).toContain('Lumia’dan davet gelecek');
   });
 
   it('2v2: takım ortalamaları ve dört kişi', () => {

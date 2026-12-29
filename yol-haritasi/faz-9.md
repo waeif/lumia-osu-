@@ -1,4 +1,4 @@
-# Faz 9 — Ban/Pick, Maç Sonucu ve Sağlamlaştırma ⬜
+# Faz 9 — Ban/Pick, Maç Sonucu ve Sağlamlaştırma 🟡 (ban/pick + otomatik sonuç kodlandı; gerçek lobide deneme ve sağlamlaştırma bekleniyor)
 
 **Hedef:** Lobide ban/pick sırasını yönetmek, skorları osu!'dan otomatik okuyup maçı BO kuralıyla bitirmek, sonucu ELO'ya yansıtmak; ardından yetki, hata yönetimi ve testleri tamamlamak.
 **Ön koşullar:** Faz 8.
@@ -16,12 +16,12 @@
 ## Görevler (TODO)
 
 ### Ban/pick ve maç
-- [ ] `services/rankedMatch.js` (saf durum makinesi): `havuz → roll → ban → pick → oynanıyor → (tb) → bitti`; geçersiz komut/sıra dışı oyuncu reddi + kapsamlı testler (tam BO7, TB, zaman aşımı, hükmen)
-- [ ] Lobi komutları: `ban NM2`, `pick HD1` (büyük/küçük harf duyarsız); banlı/oynanmış harita tekrar seçilemez
-- [ ] Map bitince skorları oku, kazananı belirle, skor tablosunu lobiye ve Discord'a yaz
-- [ ] Maç bitince: `ranked_matches` sonucu + iki modun ELO'su + `rating_history` + `audit_log` tek transaction; Discord'da "+16 → 1016" sonucu; `!mp close`
-- [ ] `!mp abort` / bot yeniden başlatma: yarım kalan maç `iptal`, ELO değişmez, oyunculara Discord'dan bildirilir
-- [ ] Yedek yol (`/mac sonuc`) ile otomatik sonucun çakışmaması (aynı maça iki sonuç yazılamaz)
+- [x] Saf durum makinesi `havuz → roll → ban → pick → oynanıyor → (tb) → bitti`; geçersiz komut/sıra dışı oyuncu reddi + kapsamlı testler (tam BO7, TB, zaman aşımı, hükmen) — ayrı dosya yerine `services/lobbyMachine.js` genişletildi, kurallar `services/draftRules.js`
+- [x] Lobi komutları: `ban NM2`, `pick HD1` (büyük/küçük harf duyarsız); banlı/oynanmış harita tekrar seçilemez (havuz biterse oynanmışlar tekrar seçilebilir; TB dışı 8 mapten azsa ban yok)
+- [x] Map bitince skorları oku, kazananı belirle, skor tablosunu lobiye (`a (1) - b (0)`) ve Discord'a yaz; berabere/durdurulan map tekrar oynanır; her mapte NF (FM/TB: Freemod)
+- [x] Maç bitince: `ranked_matches` sonucu + ELO + `rating_history` + `audit_log` tek transaction; Discord'da "+16 → 1466" sonucu; `!mp close`
+- [x] `!mp abort` → map tekrar oynanır; bot yeniden başlatma / bağlantı kopması / lobi kapanması: yarım kalan maç `iptal`, ELO değişmez, Discord'a bildirilir
+- [x] Yedek yol kaldırıldı (öğrenci kararı, 29.12.2026): `/mac sonuc` yok, sonuç yalnızca lobiden; osu! bağlantısı veya havuz yoksa `/eslestir` maç kurmaz
 
 ### Yetki, hata yönetimi, testler
 - [ ] Yetki matrisini (`docs/yetki-matrisi.md`) koddaki her komut ve lobi komutuyla karşılaştır; organizatör rolsüz yeni modele göre güncelle

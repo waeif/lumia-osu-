@@ -180,6 +180,18 @@ describe('24 saat zaman aşımı', () => {
   });
 });
 
+describe('bot yeniden başlatıldı (Faz 9)', () => {
+  it('cancelInterrupted: bitmemiş tüm maçlar (yeni olanlar da) iptal, ELO değişmez', () => {
+    const fresh = seed1v1(new Date(NOW).toISOString());
+    const cancelled = service.cancelInterrupted();
+    expect(cancelled.map((m) => [m.id, m.status, m.cancelReason])).toEqual([
+      [fresh, 'iptal', CANCEL_REASONS.restarted],
+    ]);
+    expect(eloRows()).toBe(0);
+    expect(service.cancelInterrupted()).toEqual([]);
+  });
+});
+
 describe('cancelRankedMatch işlemi', () => {
   it('sebep 1–500 karakter; bitmiş maçta durum_uygun_degil', () => {
     const id = seed1v1();

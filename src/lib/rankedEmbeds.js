@@ -100,7 +100,7 @@ export function notQueuedEmbed({ activeMatch, counts }) {
         `**2. takım:** ${teamLine(activeMatch, 2)}`,
         `Durum: ${RANKED_STATUS_LABELS[activeMatch.status]}`,
         '',
-        'Maç bitince sonucu `/mac sonuc` ile bildir; rakip onaylayınca ELO güncellenir.',
+        'Maç osu! lobisinde oynanır; sonuç ve ELO Lumia tarafından otomatik yazılır.',
         'Oynanmayacaksa iki takım da `/mac iptal` ile iptal edebilir (24 saatte sonuçlanmayan maç kendiliğinden iptal olur).',
       ].join('\n'),
       fields,
@@ -142,7 +142,7 @@ export function matchFoundEmbed(match) {
     title: `${EMOJI.match} Eşleşme bulundu · ${MODE_BADGES[match.mode]}`,
     description: [
       `Maç **#${match.id}** · Durum: ${RANKED_STATUS_LABELS[match.status]}`,
-      'Maçı osu!’da oynayın; bitince bir oyuncu sonucu `/mac sonuc` ile bildirsin, rakip onaylasın.',
+      'Birazdan osu!’da Lumia’dan davet gelecek; maç lobide oynanır, sonuç ve ELO otomatik yazılır.',
     ].join('\n'),
     fields: [teamField(1), teamField(2)],
   });

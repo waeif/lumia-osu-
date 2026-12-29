@@ -36,7 +36,6 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `/sonuc bildir` | ❌ | ❌ | 🔸 | ✅ | ✅ | Oyuncu: kendi maçı (rakip onaylar); yönetici: maçta oynamıyorsa doğrudan kesinleşir |
 | `/sonuc duzelt` | ❌ | ❌ | ❌ | ✅ | ✅ | Bildirilmiş/itirazlı/kesinleşmiş maç; sonraki maç `bekliyor` olmalı; `sebep` zorunlu; kendi maçında ❌ |
 | `/eslestir`, `/kuyruk` | ❌ | 🔸 | 🔸 | 🔸 | 🔸 | Bağlı hesap; bitmemiş maç yok; yalnızca kendi kuyruk kaydı |
-| `/mac sonuc` | ❌ | ❌ | 🔸 | 🔸 | 🔸 | Yalnızca kendi bitmemiş eşleştirme maçı; onay/itiraz yalnızca rakip takım |
 | `/mac iptal` | ❌ | ❌ | 🔸 | 🔸 | 🔸 | Yalnızca kendi bitmemiş eşleştirme maçı; onay yalnızca rakip takım (istek bellekten yeniden okunur) |
 | `/siralama` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `/gecmis` | ✅ | ✅ | ✅ | ✅ | ✅ | |
@@ -71,3 +70,5 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `sonuc_duzelt` (sebep dahil) | Turnuva yöneticisi |
 | `ayar_degistir` | Sunucu yöneticisi |
 | `hesap_bagla`, `hesap_kaldir` | Oyuncu |
+
+**Lobi (osu! sohbeti, Faz 9):** havuz oyu, `!roll`, `ban`, `pick` yalnızca maçtaki **kaptanlardan** ve yalnızca sırası gelenden kabul edilir; skor yalnızca BanchoBot'un mesajından okunur (oyuncunun yazdığı skor sayılmaz). `/mac sonuc` kaldırıldı.

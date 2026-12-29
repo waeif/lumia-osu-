@@ -3,19 +3,21 @@
  * (`lobbyMachine.step`) eylemlerini uygular — IRC'ye yazma, zamanlayıcı, veritabanı, Discord.
  *
  * - Aynı anda en fazla `maxLobbies` lobi (OSU_IRC_MAX_LOBBIES, varsayılan 4); fazlası sırada bekler.
- * - osu! bağlantısı yoksa, lobi açılamazsa veya bağlantı lobi sürerken koparsa maç geçerli kalır
- *   ve **yedek yola** düşer: Discord mesajı "lobi açılamadı, `/mac sonuc` ile bildirin" der.
- * - Maç Discord'dan bitince (`/mac sonuc`, `/mac iptal`, 24 saat) `matchEnded` lobiyi kapatır.
+ * - Sonuç yalnızca lobiden gelir (Faz 9). osu! bağlantısı yoksa, lobi açılamazsa veya bağlantı
+ *   lobi sürerken koparsa maç **iptal** edilir (ELO değişmez); `/eslestir` bu durumda hiç maç
+ *   kurdurmaz (`readiness`).
+ * - Maç Discord'dan bitince (`/mac iptal`, 24 saat) `matchEnded` lobiyi kapatır.
  * - Lobide yalnızca maçtaki kaptanların komutları sayılır (kural durum makinesinde).
  */
 import { SYSTEM_ACTOR } from '../db/rankedTransactions.js';
+import { UserError } from '../lib/errors.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { createLobbyState, lobbyTitle, step } from './lobbyMachine.js';
 
 /**
  * Discord'daki canlı maç mesajı için lobi görünümü.
  * @typedef {object} LobbyView
- * @property {'sirada' | 'olusturuluyor' | 'yedek' | import('./lobbyMachine.js').LobbyPhase} phase
+ * @property {'sirada' | 'olusturuluyor' | import('./lobbyMachine.js').LobbyPhase} phase
  * @property {number | null} lobbyId
  * @property {number[]} joinedPlayerIds
  * @property {{ name: string, elo: number } | null} pool
@@ -28,15 +30,21 @@ import { createLobbyState, lobbyTitle, step } from './lobbyMachine.js';
  * @property {1 | 2 | null} turn Ban/pick sırası
  * @property {string | null} currentSlot Oynanan/bekleyen map
  * @property {number | null} queuePosition Sıradaysa kaçıncı
- * @property {string | null} fallbackReason Yedek yola düştüyse neden (kullanıcıya gösterilir)
  */
 
-/** Yedek yola düşme nedenleri (kullanıcıya görünen metin). */
-export const FALLBACK_REASONS = Object.freeze({
-  unavailable: 'Lumia şu an osu!’ya bağlı değil; lobi açılamadı.',
+/** Lobisiz kalan maçın iptal nedenleri (maç kaydına ve Discord'a yazılır). */
+export const LOBBY_CANCEL_REASONS = Object.freeze({
+  unavailable: 'Lumia osu!’ya bağlı değildi; lobi açılamadı.',
   createFailed: 'osu! lobisi açılamadı.',
-  disconnected: 'Lumia’nın osu! bağlantısı koptu.',
+  disconnected: 'Lumia’nın osu! bağlantısı maç sırasında koptu.',
 });
+
+/** `/eslestir` reddi: osu! bağlantısı yok. */
+export const notConnectedError = () =>
+  new UserError(
+    'Lumia şu an osu!’ya bağlı değil; maçlar osu! lobisinde oynandığı için eşleşme yapılamıyor.',
+    'Birazdan tekrar dene. Sürerse bot sahibine haber ver (osu! IRC ayarları).',
+  );
 
 /**
  * @param {object} deps
@@ -90,7 +98,6 @@ export function createLobbyManager({
       turn: state.turn,
       currentSlot: state.current?.slot ?? null,
       queuePosition: null,
-      fallbackReason: null,
     };
   }
 
@@ -118,13 +125,17 @@ export function createLobbyManager({
     turn: null,
     currentSlot: null,
     queuePosition: null,
-    fallbackReason: null,
     ...extra,
   });
 
-  /** @param {string} guildId @param {number} matchId @param {string} reason */
-  function fallback(guildId, matchId, reason) {
-    void safePublish(guildId, matchId, emptyView('yedek', { fallbackReason: reason }));
+  /** Lobisiz kalan maç iptal edilir (ELO değişmez); Discord mesajı iptali gösterir. */
+  function cancelWithoutLobby(guildId, matchId, reason) {
+    try {
+      ranked.cancelBySystem({ guildId, matchId, reason });
+    } catch (error) {
+      logger.info({ err: error, guildId, matchId }, 'Maç iptal edilemedi');
+    }
+    void safePublish(guildId, matchId, emptyView('bitti'));
   }
 
   /** Lobiyi listeden çıkarır ve sıradaki maça yer açar. */
@@ -231,7 +242,7 @@ export function createLobbyManager({
     const match = repos.rankedMatches.findById(guildId, matchId);
     if (!match || (match.status !== 'lobi_bekliyor' && match.status !== 'devam_ediyor')) return;
     if (!transport.isAvailable()) {
-      fallback(guildId, matchId, FALLBACK_REASONS.unavailable);
+      cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.unavailable);
       return;
     }
     /** @type {Lobby} */
@@ -272,7 +283,7 @@ export function createLobbyManager({
       logger.warn({ err: error, guildId, matchId }, 'osu! lobisi açılamadı');
       if (active.get(matchId) === lobby) {
         release(matchId);
-        fallback(guildId, matchId, FALLBACK_REASONS.createFailed);
+        cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.createFailed);
       }
     }
   }
@@ -295,8 +306,8 @@ export function createLobbyManager({
     if (matchId !== undefined) dispatch(matchId, event);
   });
 
-  // Bağlantı koptu: olaylar kaçırılabileceği için (katılma, roll) hiçbir lobi hükmen/iptal ile
-  // sonuçlandırılmaz; hepsi yedek yola düşer. Maçlar geçerli kalır.
+  // Bağlantı koptu: olaylar (skor, katılma) kaçırılabileceği için kimse hükmen kaybetmez; lobideki
+  // ve sıradaki tüm maçlar iptal edilir (ELO değişmez). Oyuncular yeniden /eslestir yazabilir.
   transport.onDisconnect(() => {
     const affected = [...active.entries()].map(([matchId, lobby]) => ({
       matchId,
@@ -313,20 +324,36 @@ export function createLobbyManager({
     }
     for (const { guildId, matchId, channel } of affected) {
       if (channel) transport.closeLobby(channel); // yeniden bağlanınca gönderilir
-      fallback(guildId, matchId, FALLBACK_REASONS.disconnected);
+      cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.disconnected);
     }
     for (const { guildId, matchId } of queued) {
-      fallback(guildId, matchId, FALLBACK_REASONS.disconnected);
+      cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.disconnected);
     }
     if (affected.length + queued.length > 0) {
       logger.warn(
         { lobbies: affected.length, queued: queued.length },
-        'osu! bağlantısı koptu, lobiler yedek yola düştü',
+        'osu! bağlantısı koptu, lobideki maçlar iptal edildi',
       );
     }
   });
 
   return {
+    /**
+     * `/eslestir` öncesi: maç oynanabilir mi? osu! bağlantısı ve sunucuda havuz gerekir.
+     * @param {string} guildId
+     * @returns {UserError | null} Engel yoksa null
+     */
+    readiness(guildId) {
+      if (!transport.isAvailable()) return notConnectedError();
+      if (repos.mapPools.listForMatching(guildId).length === 0) {
+        return new UserError(
+          'Bu sunucuda henüz map havuzu yok; maçta ban/pick için havuz gerekiyor.',
+          'Bir yönetici `/havuz ekle` ile havuz eklemeli.',
+        );
+      }
+      return null;
+    },
+
     /**
      * Kuyruk eşleşme kurunca çağrılır (duyurudan sonra).
      * @param {{ guildId: string, matchId: number }} event
@@ -334,7 +361,7 @@ export function createLobbyManager({
     enqueue({ guildId, matchId }) {
       if (active.has(matchId) || waiting.some((w) => w.matchId === matchId)) return;
       if (!transport.isAvailable()) {
-        fallback(guildId, matchId, FALLBACK_REASONS.unavailable);
+        cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.unavailable);
         return;
       }
       if (active.size < maxLobbies) {

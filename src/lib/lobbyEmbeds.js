@@ -75,10 +75,8 @@ function phaseLine(match, view) {
       return `⏱️ ${score} · ${view.currentSlot} birazdan başlıyor (herkes hazır olunca veya 120 sn sonra).`;
     case 'oynaniyor':
       return `🔵 ${score} · ${view.currentSlot} oynanıyor; skor bitince otomatik yazılır.`;
-    case 'yedek':
-      return `${EMOJI.warning} ${view.fallbackReason ?? 'osu! lobisi açılamadı.'} Maçı osu!’da kendiniz kurup oynayın; sonucu \`/mac sonuc\` ile bildirin.`;
     default:
-      return 'osu! lobisi kapandı. Maçı bitirdiyseniz sonucu `/mac sonuc` ile bildirin.';
+      return 'osu! lobisi kapandı.';
   }
 }
 

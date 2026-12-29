@@ -17,6 +17,7 @@ export const CANCEL_REQUEST_TTL_MS = CONFIRM_TIMEOUT_MS;
 export const CANCEL_REASONS = Object.freeze({
   agreed: 'İki takım da iptali onayladı.',
   expired: '24 saat içinde sonuçlanmadı.',
+  restarted: 'Lumia yeniden başlatıldı; osu! lobisi kapandığı için maç yarıda kaldı.',
 });
 
 /**
@@ -169,6 +170,22 @@ export function createRankedMatchService({ repos, now = Date.now }) {
     cancelRequests.delete(`${guildId}:${matchId}`);
     if (!result.ok) throw matchNotActive();
     return repos.rankedMatches.findById(guildId, matchId);
+  }
+
+  /** `before` öncesinde açılmış bitmemiş maçların hepsini (tüm sunucular) iptal eder. */
+  function cancelActiveBefore(before, reason) {
+    const cancelled = [];
+    for (const { guildId, id } of repos.rankedMatches.staleActive(before)) {
+      const result = repos.transactions.cancelRankedMatch(guildId, {
+        matchId: id,
+        reason,
+        actorId: SYSTEM_ACTOR,
+        now: new Date(now()).toISOString(),
+      });
+      cancelRequests.delete(`${guildId}:${id}`);
+      if (result.ok) cancelled.push(repos.rankedMatches.findById(guildId, id));
+    }
+    return cancelled;
   }
 
   /**
@@ -435,19 +452,19 @@ export function createRankedMatchService({ repos, now = Date.now }) {
      * @returns {import('../db/repositories/rankedMatchRepository.js').RankedMatch[]} İptal edilenler
      */
     expireStale() {
-      const before = new Date(now() - MATCH_EXPIRY_MS).toISOString();
-      const cancelled = [];
-      for (const { guildId, id } of repos.rankedMatches.staleActive(before)) {
-        const result = repos.transactions.cancelRankedMatch(guildId, {
-          matchId: id,
-          reason: CANCEL_REASONS.expired,
-          actorId: SYSTEM_ACTOR,
-          now: new Date(now()).toISOString(),
-        });
-        cancelRequests.delete(`${guildId}:${id}`);
-        if (result.ok) cancelled.push(repos.rankedMatches.findById(guildId, id));
-      }
-      return cancelled;
+      return cancelActiveBefore(
+        new Date(now() - MATCH_EXPIRY_MS).toISOString(),
+        CANCEL_REASONS.expired,
+      );
+    },
+
+    /**
+     * Bot açılışı: lobileri bellekte tutulduğu için önceki çalışmadan kalan tüm bitmemiş maçlar
+     * yarıda kalmıştır; hepsi iptal edilir (ELO değişmez). Kuyruk başlamadan çağrılır.
+     * @returns {import('../db/repositories/rankedMatchRepository.js').RankedMatch[]} İptal edilenler
+     */
+    cancelInterrupted() {
+      return cancelActiveBefore(new Date(now() + 1).toISOString(), CANCEL_REASONS.restarted);
     },
 
     /**
