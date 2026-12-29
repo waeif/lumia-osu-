@@ -89,5 +89,5 @@ export function mapLabel(map) {
   return text.length > 120 ? `${text.slice(0, 117)}…` : text;
 }
 
-/** Seçenek listesi: `NM1, NM3, HD2 …` */
-export const slotList = (maps) => maps.map((m) => m.slot).join(', ');
+/** Seçenek listesi: `NM1 NM3 HD2 …` */
+export const slotList = (maps) => maps.map((m) => m.slot).join(' ');
