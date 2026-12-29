@@ -1,4 +1,4 @@
-# Faz 5 — Turnuva Modülü 🔄
+# Faz 5 — Turnuva Modülü ✅
 
 
 GEÇİCİ OLARAK KAPALI 
@@ -37,6 +37,6 @@ GEÇİCİ OLARAK KAPALI
 
 ## Kabul Kriterleri
 
-- [ ] Yetkili kullanıcı turnuva oluşturabiliyor *(başarı ölçütü)*
-- [ ] Oyuncular turnuvaya katılabiliyor *(başarı ölçütü)*
-- [ ] Yetkisiz kullanıcı `/turnuva baslat` kullanamıyor *(başarı ölçütü)*
+- [x] Yetkili kullanıcı turnuva oluşturabiliyor *(başarı ölçütü)* — testte ✅ (`commands/turnuva`, `tournamentService`); Discord denemesi `docs/test-senaryolari.md`
+- [x] Oyuncular turnuvaya katılabiliyor *(başarı ölçütü)* — testte ✅ (`tournamentJoin`)
+- [x] Yetkisiz kullanıcı `/turnuva baslat` kullanamıyor *(başarı ölçütü)* — testte ✅ (`tournamentLifecycle`)

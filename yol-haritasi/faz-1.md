@@ -48,5 +48,5 @@
 
 ## Kabul Kriterleri
 
-- [ ] `docs/` altındaki 4 belge (senaryolar, komutlar, veri modeli, yetki matrisi) GitHub'da
+- [x] `docs/` altındaki 4 belge (senaryolar, komutlar, veri modeli, yetki matrisi) GitHub'da
 - [x] Belgeler proje önerisindeki tüm "teslim için temel özellikler"i kapsıyor

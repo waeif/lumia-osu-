@@ -22,10 +22,10 @@ Durum: ✅ Tamamlandı · 🔄 Devam ediyor · ⬜ Başlanmadı
 | 4 | [faz-4.md](faz-4.md) | osu! API v2 entegrasyonu ve hesap bağlama | ✅ |
 | 5 | [faz-5.md](faz-5.md) | Turnuva modülü: oluşturma, kayıt, başlatma (+ ağaç üretimi) | ✅ (Discord denemesi bekleniyor) |
 | 6 | [faz-6.md](faz-6.md) | Turnuva sonuç sistemi, organizatörsüz yönetim | ✅ (Discord denemesi bekleniyor) |
-| 7 | [faz-7.md](faz-7.md) | ELO puanlama, sıralama ve eşleştirme kuyruğu (1v1/2v2) | ✅ (Discord denemesi bekleniyor) |
-| 8 | [faz-8.md](faz-8.md) | Mappool'lar ve osu! lobisi (IRC): lobi, havuz oylaması, roll | ✅ (osu! bot hesabıyla deneme bekleniyor) |
-| 9 | [faz-9.md](faz-9.md) | Ban/pick, otomatik skor ve sonuç; yetki, hata, testler | ⬜ |
-| 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | ⬜ |
+| 7 | [faz-7.md](faz-7.md) | ELO puanlama, sıralama ve eşleştirme kuyruğu (1v1/2v2) | ✅ |
+| 8 | [faz-8.md](faz-8.md) | Mappool'lar ve osu! lobisi (IRC): lobi, havuz oylaması, roll | ✅ |
+| 9 | [faz-9.md](faz-9.md) | Ban/pick, otomatik skor ve sonuç; yetki, hata, testler | ✅ (son lobi değişikliklerinin denemesi bekleniyor) |
+| 10 | [faz-10.md](faz-10.md) | Barındırma, gerçek sunucuda kurulum ve sunum | 🔄 (sunucu kurulumu ve canlı demo kaldı) |
 
 > **Plan değişikliği (19.12.2026):** Faz 5 sırasında ana özellik RomAI mantığında eşleştirme kuyruğu ve osu! lobi otomasyonu olarak değiştirildi. Faz 1–5 olduğu gibi korundu; kalan işler Faz 6–10'a sığdırıldı. Eski Faz 8'in (yetki/hata/test) kalan maddeleri Faz 9'a, eski Faz 9'un istatistik komutları "Zaman Kalırsa" listesine taşındı. Organizatör rolü kaldırılıyor (Faz 6): turnuvayı açan kişi ve sunucu yöneticileri yönetir.
 

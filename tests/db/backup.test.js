@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { backupDatabase, backupFileName } from '../../src/db/backup.js';
+import { backupDatabase, backupFileName, pruneBackups } from '../../src/db/backup.js';
 import { initDatabase } from '../../src/db/index.js';
 import { GUILD_A } from '../helpers/db.js';
 
@@ -88,5 +88,24 @@ describe('backupDatabase', () => {
       /bulunamadı/,
     );
     expect(existsSync(missingBackups)).toBe(false);
+  });
+});
+
+describe('pruneBackups', () => {
+  it('en yeni 7 yedeği tutar; başka adlı dosyalara dokunmaz', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lumia-yedek-'));
+    try {
+      const names = Array.from(
+        { length: 9 },
+        (_, i) => `lumia-202701${String(i + 1).padStart(2, '0')}.db`,
+      );
+      const other = ['elle-kopya.db', 'lumia-20260101.db.tmp', 'lumia-onemli.db'];
+      for (const name of [...names, ...other]) writeFileSync(join(dir, name), '');
+      expect(pruneBackups(dir).sort()).toEqual(['lumia-20270101.db', 'lumia-20270102.db']);
+      expect(readdirSync(dir).sort()).toEqual([...names.slice(2), ...other].sort());
+      expect(pruneBackups(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

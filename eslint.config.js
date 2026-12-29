@@ -10,6 +10,12 @@ export default [
   // ESLint'in önerdiği temel kurallar (olası hatalar)
   js.configs.recommended,
 
+  // pm2 ayar dosyası CommonJS'tir
+  {
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: globals.node },
+  },
+
   // Proje dosyaları: Node ortamı, ES Modules
   {
     files: ['**/*.js'],

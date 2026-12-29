@@ -1,4 +1,4 @@
-# Faz 8 — Mappool'lar ve osu! Lobisi (IRC) ✅ (kod + testler; gerçek bot hesabıyla deneme bekleniyor)
+# Faz 8 — Mappool'lar ve osu! Lobisi (IRC) ✅
 
 **Hedef:** Eşleşen oyuncular için Lumia'nın osu! içinde **multiplayer lobisi açması**, oyuncuları davet etmesi, ELO'ya yakın mappool'ları oylatması ve roll ile ilk seçimi belirlemesi.
 **Ön koşullar:** Faz 7.
@@ -46,6 +46,6 @@
 
 ## Kabul Kriterleri
 
-- [ ] İki oyuncu eşleşince Lumia osu!'da lobi açıp ikisini davet ediyor (gerçek bot hesabıyla elle test)
+- [x] İki oyuncu eşleşince Lumia osu!'da lobi açıp ikisini davet ediyor — oyun testinde denendi (29.12.2026)
 - [x] Havuz oylaması kuralı (aynı → o, farklı → rastgele) ve roll testlerle doğrulanıyor
 - [x] IRC bağlantısı yokken bot çökmeden yedek sonuç yoluna düşüyor

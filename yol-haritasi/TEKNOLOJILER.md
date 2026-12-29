@@ -47,7 +47,7 @@ ORM kullanılmaz: tablolar az ve basit olduğu için SQL migration dosyaları + 
 
 `dotenv` paketi kullanılmaz; Node 26'nın yerleşik `node --env-file=.env` özelliği kullanılır.
 
-## Barındırma (Faz 10'da kesinleşecek)
+## Barındırma (adımlar: `docs/kurulum-sunucu.md`)
 
 | Seçenek | Not |
 |---|---|

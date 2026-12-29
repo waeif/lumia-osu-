@@ -3,7 +3,8 @@
  * veya değiştiğinde elle çalıştırılır.
  *
  *   npm run deploy-commands          → yalnızca test sunucusuna (DISCORD_GUILD_ID), anında görünür
- *   npm run deploy-commands:global   → tüm sunuculara (yayın), görünmesi biraz sürebilir
+ *   npm run deploy-commands:global   → tüm sunuculara (yayın), görünmesi biraz sürebilir.
+ *     Test sunucusuna ayrıca kaydedilmiş komutlar silinir (yoksa orada her komut iki kez görünür)
  */
 import { REST, Routes } from 'discord.js';
 import { ConfigError, enabledFeatures, loadConfig } from './config.js';
@@ -29,6 +30,11 @@ try {
 
   const rest = new REST().setToken(config.discordToken);
   await rest.put(route, { body });
+  if (isGlobal && config.discordGuildId) {
+    await rest.put(Routes.applicationGuildCommands(config.discordClientId, config.discordGuildId), {
+      body: [],
+    });
+  }
 
   logger.info(
     { count: body.length, names: body.map((c) => c.name), scope: isGlobal ? 'global' : 'guild' },

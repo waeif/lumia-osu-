@@ -3,7 +3,7 @@
  * bot çalışırken de güvenlidir ve WAL dosyasındaki henüz ana dosyaya işlenmemiş veriyi de içerir.
  * (Dosyayı doğrudan kopyalamak WAL modunda eksik veya bozuk yedek üretebilir.)
  */
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 
@@ -64,4 +64,25 @@ export async function backupDatabase(sourcePath, backupsDir, date = new Date()) 
 
   renameSync(temp, target);
   return target;
+}
+
+/** Saklanan günlük yedek sayısı. */
+export const KEEP_BACKUPS = 7;
+
+/**
+ * En yeni `keep` yedek dışındakileri siler. Yalnızca `lumia-YYYYMMDD.db` adlı dosyalara dokunur;
+ * elle kopyalanmış başka adlı yedekler kalır.
+ * @param {string} backupsDir
+ * @param {number} [keep]
+ * @returns {string[]} Silinen dosya adları
+ */
+export function pruneBackups(backupsDir, keep = KEEP_BACKUPS) {
+  // Tarih adın içinde YYYYMMDD olduğu için ad sırası tarih sırasıdır.
+  const files = readdirSync(backupsDir)
+    .filter((name) => /^lumia-\d{8}\.db$/.test(name))
+    .sort()
+    .reverse();
+  const old = files.slice(keep);
+  for (const name of old) rmSync(join(backupsDir, name), { force: true });
+  return old;
 }

@@ -46,6 +46,6 @@
 ## Kabul Kriterleri
 
 - [x] Maç sonucuna göre oyuncu puanları güncelleniyor *(başarı ölçütü)* — `tests/services/rankedMatchService.test.js`, `tests/commands/mac.test.js`
-- [ ] İki oyuncu `/eslestir mod:1v1` yazınca ELO'ları yakınsa eşleşip duyuru alıyor — testte ✅ (`queueService`, `matchAnnouncer`); **gerçek Discord'da denenmedi**
+- [x] İki oyuncu `/eslestir mod:1v1` yazınca ELO'ları yakınsa eşleşip duyuru alıyor — testte ✅ (`queueService`, `matchAnnouncer`); oyun testinde denendi (29.12.2026)
 - [x] Eşit puanlı ve 10+ maç oynamış iki oyuncuda kazanan +16, kaybeden −16 alıyor (test) — `elo.test.js`, `mac.test.js`
 - [x] 4 tek oyuncudan dengeli 2v2 takımları kuruluyor (test) — `matchmaking.test.js`
