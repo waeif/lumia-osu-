@@ -8,6 +8,7 @@
  * - Maç Discord'dan bitince (`/mac sonuc`, `/mac iptal`, 24 saat) `matchEnded` lobiyi kapatır.
  * - Lobide yalnızca maçtaki kaptanların komutları sayılır (kural durum makinesinde).
  */
+import { SYSTEM_ACTOR } from '../db/rankedTransactions.js';
 import { logger as defaultLogger } from '../lib/logger.js';
 import { createLobbyState, lobbyTitle, step } from './lobbyMachine.js';
 
@@ -21,6 +22,11 @@ import { createLobbyState, lobbyTitle, step } from './lobbyMachine.js';
  * @property {{ name: string, elo: number }[]} choices
  * @property {{ 1: number | null, 2: number | null }} rolls
  * @property {1 | 2 | null} firstPickTeam
+ * @property {{ team: 1 | 2, slot: string | null }[]} bans
+ * @property {import('./lobbyMachine.js').PlayedMap[]} played
+ * @property {{ 1: number, 2: number }} score
+ * @property {1 | 2 | null} turn Ban/pick sırası
+ * @property {string | null} currentSlot Oynanan/bekleyen map
  * @property {number | null} queuePosition Sıradaysa kaçıncı
  * @property {string | null} fallbackReason Yedek yola düştüyse neden (kullanıcıya gösterilir)
  */
@@ -57,7 +63,8 @@ export function createLobbyManager({
    * @property {string} guildId
    * @property {import('./lobbyMachine.js').LobbyState} state
    * @property {string | null} channel
-   * @property {ReturnType<typeof setTimeout> | null} timer
+   * @property {ReturnType<typeof setTimeout> | null} timer Aşama zamanlayıcısı
+   * @property {ReturnType<typeof setTimeout> | null} leaveTimer Lobiden çıkan oyuncu
    */
   /** @type {Map<number, Lobby>} matchId → açık (veya açılmakta olan) lobi */
   const active = new Map();
@@ -77,6 +84,11 @@ export function createLobbyManager({
       choices: state.choices.map(({ name, elo }) => ({ name, elo })),
       rolls: { ...state.rolls },
       firstPickTeam: state.firstPickTeam,
+      bans: state.bans.map((b) => ({ ...b })),
+      played: state.played.map((p) => ({ ...p, totals: { ...p.totals } })),
+      score: { ...state.score },
+      turn: state.turn,
+      currentSlot: state.current?.slot ?? null,
       queuePosition: null,
       fallbackReason: null,
     };
@@ -91,19 +103,28 @@ export function createLobbyManager({
     }
   }
 
+  /** Lobisi olmayan maçın görünümü. @returns {LobbyView} */
+  const emptyView = (phase, extra = {}) => ({
+    phase,
+    lobbyId: null,
+    joinedPlayerIds: [],
+    pool: null,
+    choices: [],
+    rolls: { 1: null, 2: null },
+    firstPickTeam: null,
+    bans: [],
+    played: [],
+    score: { 1: 0, 2: 0 },
+    turn: null,
+    currentSlot: null,
+    queuePosition: null,
+    fallbackReason: null,
+    ...extra,
+  });
+
   /** @param {string} guildId @param {number} matchId @param {string} reason */
   function fallback(guildId, matchId, reason) {
-    void safePublish(guildId, matchId, {
-      phase: 'yedek',
-      lobbyId: null,
-      joinedPlayerIds: [],
-      pool: null,
-      choices: [],
-      rolls: { 1: null, 2: null },
-      firstPickTeam: null,
-      queuePosition: null,
-      fallbackReason: reason,
-    });
+    void safePublish(guildId, matchId, emptyView('yedek', { fallbackReason: reason }));
   }
 
   /** Lobiyi listeden çıkarır ve sıradaki maça yer açar. */
@@ -111,6 +132,7 @@ export function createLobbyManager({
     const lobby = active.get(matchId);
     if (!lobby) return;
     clearTimeout(lobby.timer);
+    clearTimeout(lobby.leaveTimer);
     active.delete(matchId);
     if (lobby.state.lobbyId !== null) byLobbyId.delete(lobby.state.lobbyId);
     startWaiting();
@@ -134,14 +156,16 @@ export function createLobbyManager({
         case 'say':
           if (lobby.channel) transport.say(lobby.channel, action.text);
           break;
-        case 'timer':
-          clearTimeout(lobby.timer);
-          lobby.timer = setTimeout(
-            () => dispatch(matchId, { type: 'timeout', token: action.token }),
+        case 'timer': {
+          const field = action.kind === 'leave' ? 'leaveTimer' : 'timer';
+          clearTimeout(lobby[field]);
+          lobby[field] = setTimeout(
+            () => dispatch(matchId, { type: 'timeout', token: action.token, kind: action.kind }),
             action.ms,
           );
-          lobby.timer.unref?.();
+          lobby[field].unref?.();
           break;
+        }
         case 'persistLobby':
           repos.rankedMatches.setLobby(guildId, matchId, action.lobbyId);
           break;
@@ -161,6 +185,21 @@ export function createLobbyManager({
           } catch (error) {
             // Maç bu arada Discord'dan bitmiş olabilir; lobi yine kapanır.
             logger.info({ err: error, guildId, matchId }, 'Hükmen sonuç yazılamadı');
+          }
+          break;
+        case 'complete':
+          try {
+            ranked.complete({
+              guildId,
+              matchId,
+              team1Score: action.team1Score,
+              team2Score: action.team2Score,
+              actorId: SYSTEM_ACTOR,
+              resultType: 'skor',
+            });
+          } catch (error) {
+            // Maç bu arada Discord'dan iptal edilmiş olabilir; lobi yine kapanır.
+            logger.warn({ err: error, guildId, matchId }, 'Maç sonucu yazılamadı');
           }
           break;
         case 'cancel':
@@ -198,9 +237,23 @@ export function createLobbyManager({
     /** @type {Lobby} */
     const lobby = {
       guildId,
-      state: createLobbyState({ match, pools: repos.mapPools.listForMatching(guildId) }),
+      state: createLobbyState({
+        match,
+        pools: repos.mapPools.listForMatching(guildId),
+        loadMaps: (poolId) =>
+          (repos.mapPools.findById(guildId, poolId)?.maps ?? []).map(
+            ({ slot, beatmapId, artist, title, version }) => ({
+              slot,
+              beatmapId,
+              artist,
+              title,
+              version,
+            }),
+          ),
+      }),
       channel: null,
       timer: null,
+      leaveTimer: null,
     };
     active.set(matchId, lobby);
     void safePublish(guildId, matchId, viewOf(lobby));
@@ -234,17 +287,7 @@ export function createLobbyManager({
   }
 
   function publishQueued(guildId, matchId, position) {
-    void safePublish(guildId, matchId, {
-      phase: 'sirada',
-      lobbyId: null,
-      joinedPlayerIds: [],
-      pool: null,
-      choices: [],
-      rolls: { 1: null, 2: null },
-      firstPickTeam: null,
-      queuePosition: position,
-      fallbackReason: null,
-    });
+    void safePublish(guildId, matchId, emptyView('sirada', { queuePosition: position }));
   }
 
   transport.onLobbyEvent((lobbyId, event) => {
@@ -264,6 +307,7 @@ export function createLobbyManager({
     for (const { matchId } of affected) {
       const lobby = active.get(matchId);
       clearTimeout(lobby?.timer);
+      clearTimeout(lobby?.leaveTimer);
       active.delete(matchId);
       if (lobby && lobby.state.lobbyId !== null) byLobbyId.delete(lobby.state.lobbyId);
     }
@@ -332,7 +376,10 @@ export function createLobbyManager({
 
     /** Kapanışta tüm zamanlayıcıları durdurur. */
     stop() {
-      for (const lobby of active.values()) clearTimeout(lobby.timer);
+      for (const lobby of active.values()) {
+        clearTimeout(lobby.timer);
+        clearTimeout(lobby.leaveTimer);
+      }
       active.clear();
       byLobbyId.clear();
       waiting.length = 0;

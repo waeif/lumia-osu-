@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FALLBACK_REASONS, createLobbyManager } from '../../src/services/lobbyManager.js';
-import { JOIN_TIMEOUT_MS, VOTE_TIMEOUT_MS } from '../../src/services/lobbyMachine.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
+import {
+  JOIN_TIMEOUT_MS,
+  REJOIN_TIMEOUT_MS,
+  SETTLE_MS,
+  VOTE_TIMEOUT_MS,
+} from '../../src/services/lobbyMachine.js';
 import { createRankedMatchService } from '../../src/services/rankedMatchService.js';
 import { createTestDb, GUILD_A } from '../helpers/db.js';
 import { createFakeTransport } from '../helpers/fakeLobby.js';
@@ -82,17 +88,78 @@ describe('lobi akışı (sahte lobi)', () => {
     transport.chat(lobbyId, 'oyuncu2', '!roll');
     transport.bancho(lobbyId, { type: 'roll', name: 'oyuncu2', value: 70 });
     expect(dbMatch(id)).toMatchObject({ team1Roll: 20, team2Roll: 70, firstPickTeam: 2 });
+    // Havuzda tek map var: ban yok, ilk pick roll'u kazananda.
     expect(lastView(id)).toMatchObject({
-      phase: 'hazir',
+      phase: 'pick',
+      turn: 2,
       firstPickTeam: 2,
       rolls: { 1: 20, 2: 70 },
     });
     expect(manager.counts()).toEqual({ active: 1, waiting: 0 });
 
-    // Sonuç Discord'dan bildirilince lobi kapanır, slot boşalır.
-    manager.matchEnded(GUILD_A, id);
+    // Faz 9: 4 map oynanır, skor BanchoBot'tan okunur; sonuç ve ELO otomatik yazılır.
+    for (const picker of ['oyuncu2', 'oyuncu1', 'oyuncu2', 'oyuncu1']) {
+      transport.chat(lobbyId, picker, 'pick NM1');
+      transport.bancho(lobbyId, { type: 'allReady' });
+      transport.bancho(lobbyId, { type: 'matchStarted' });
+      transport.bancho(lobbyId, {
+        type: 'playerFinished',
+        name: 'oyuncu1',
+        score: 100,
+        passed: true,
+      });
+      transport.bancho(lobbyId, {
+        type: 'playerFinished',
+        name: 'oyuncu2',
+        score: 900,
+        passed: true,
+      });
+      transport.bancho(lobbyId, { type: 'matchFinished' });
+      vi.advanceTimersByTime(SETTLE_MS);
+    }
+    expect(transport.textsOf(channel)).toContain('!mp map 1 0');
+    expect(transport.textsOf(channel)).toContain(
+      'NM1: oyuncu1 100 - 900 oyuncu2 → oyuncu1 (0) - oyuncu2 (3)',
+    );
+    expect(dbMatch(id)).toMatchObject({
+      status: 'tamamlandi',
+      winnerTeam: 2,
+      team1Score: 0,
+      team2Score: 4,
+      resultType: 'skor',
+      confirmedBy: 'lumia',
+    });
+    expect(t.repos.ratings.getOrDefault(GUILD_A, p[1].id, '1v1').elo).toBeGreaterThan(STARTING_ELO);
+    expect(t.repos.ratings.getOrDefault(GUILD_A, p[0].id, '1v1').elo).toBeLessThan(STARTING_ELO);
+    expect(lastView(id)).toMatchObject({ phase: 'bitti', score: { 1: 0, 2: 4 } });
     expect(transport.closed).toEqual([channel]);
     expect(manager.counts().active).toBe(0);
+  });
+
+  it('maç Discord’dan bitince (iptal, 24 saat) lobi kapanır, slot boşalır', async () => {
+    const id = match1v1();
+    manager.enqueue({ guildId: GUILD_A, matchId: id });
+    const lobbyId = await transport.confirmCreate();
+    manager.matchEnded(GUILD_A, id);
+    expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
+    expect(manager.counts().active).toBe(0);
+  });
+
+  it('maç sırasında çıkan oyuncu 3 dk dönmezse hükmen kaybeder', async () => {
+    const id = match1v1();
+    manager.enqueue({ guildId: GUILD_A, matchId: id });
+    const lobbyId = await transport.confirmCreate();
+    transport.bancho(lobbyId, joined('oyuncu1'));
+    transport.bancho(lobbyId, joined('oyuncu2'));
+    transport.bancho(lobbyId, { type: 'left', name: 'oyuncu1' });
+    vi.advanceTimersByTime(VOTE_TIMEOUT_MS); // aşama zamanlayıcısı ayrı çalışmaya devam eder
+    expect(lastView(id).phase).toBe('roll');
+    vi.advanceTimersByTime(REJOIN_TIMEOUT_MS - VOTE_TIMEOUT_MS);
+    expect(dbMatch(id)).toMatchObject({
+      status: 'tamamlandi',
+      winnerTeam: 2,
+      resultType: 'hukmen',
+    });
   });
 
   it('3 dk içinde gelmeyen hükmen kaybeder: maç tamamlandı (hükmen), ELO uygulanır, lobi kapanır', async () => {
@@ -109,7 +176,7 @@ describe('lobi akışı (sahte lobi)', () => {
       resultType: 'hukmen',
       confirmedBy: 'lumia',
     });
-    expect(t.repos.ratings.getOrDefault(GUILD_A, p[1].id, '1v1').elo).toBeGreaterThan(1000);
+    expect(t.repos.ratings.getOrDefault(GUILD_A, p[1].id, '1v1').elo).toBeGreaterThan(STARTING_ELO);
     expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
     expect(manager.counts().active).toBe(0);
   });
