@@ -638,6 +638,44 @@ describe('lobiden çıkma: her çıkışta uyarı', () => {
     expect(end.actions).toContainEqual({ type: 'forfeit', winnerTeam: 1 });
   });
 
+  const playing = () =>
+    run(banned(), [
+      chat('oyuncu2', 'NM1'),
+      bancho({ type: 'allReady' }),
+      bancho({ type: 'matchStarted' }),
+    ]).state;
+
+  it('map oynanırken çıkan hemen hükmen kaybeder; lobi kapanır', () => {
+    const { state, actions } = run(playing(), [left('Cool Player')]);
+    expect(says(actions)).toEqual([
+      'Cool Player map oynanırken lobiden çıktı, hükmen mağlup. Kazanan: oyuncu2!',
+    ]);
+    expect(actions).toContainEqual({ type: 'forfeit', winnerTeam: 2 });
+    expect(actions).toContainEqual({ type: 'close' });
+    expect(state.phase).toBe('bitti');
+  });
+
+  it('map bitmiş (skorlar toplanıyor) veya henüz başlamamışsa çıkana 3 dakika verilir', () => {
+    const finished = run(playing(), [bancho({ type: 'matchFinished' })]).state;
+    const waiting = run(banned(), [chat('oyuncu2', 'NM1')]).state;
+    for (const s of [finished, waiting]) {
+      const out = run(s, [left('Cool Player')]);
+      expect(says(out.actions)).toEqual([warning('Cool Player', '3 dakika')]);
+      expect(out.actions.some((a) => a.type === 'forfeit')).toBe(false);
+    }
+  });
+
+  it('rakip zaten dışarıdayken map ortasında çıkan hemen kaybetmez', () => {
+    const s = run(banned(), [
+      left('oyuncu2'),
+      chat('oyuncu2', 'NM1'),
+      bancho({ type: 'matchStarted' }),
+      left('Cool Player'),
+    ]);
+    expect(s.state.phase).toBe('oynaniyor');
+    expect(s.actions.some((a) => a.type === 'forfeit')).toBe(false);
+  });
+
   it('maçta olmayan birinin çıkması yok sayılır', () => {
     expect(run(banned(), [left('yabanci')]).actions).toEqual([]);
   });
