@@ -313,7 +313,7 @@ describe('otomatik roll', () => {
     expect(says(actions).slice(1)).toEqual([
       'Roll (Lumia attı): Cool Player 42 - 87 oyuncu2',
       'İlk seçimi oyuncu2 yapar.',
-      'BAN sırası: Cool Player (90 sn). Banlanacak mapi yaz, ör. NM1. Seçenekler: NM1, NM2, NM3, NM4, NM5, HD1, HD2, HR1, HR2, DT1, DT2, FM1',
+      'BAN: Cool Player (90 sn) | NM1 NM2 NM3 NM4 NM5 HD1 HD2 HR1 HR2 DT1 DT2 FM1',
     ]);
   });
 
@@ -378,7 +378,7 @@ describe('ban/pick (Faz 9)', () => {
     expect(state).toMatchObject({ phase: 'pick', turn: 2 });
     expect(says(actions)).toContain('Cool Player banladı: HD1');
     expect(says(actions).at(-1)).toBe(
-      'PICK sırası: oyuncu2 (90 sn). Oynanacak mapi yaz, ör. NM1. Seçenekler: NM1, NM2, NM3, NM4, NM5, HD2, HR1, HR2, DT2, FM1',
+      'PICK: oyuncu2 (90 sn) | NM1 NM2 NM3 NM4 NM5 HD2 HR1 HR2 DT2 FM1',
     );
   });
 
@@ -392,7 +392,7 @@ describe('ban/pick (Faz 9)', () => {
     ]);
     expect(state).toMatchObject({ phase: 'pick', turn: 2 });
     expect(says(actions)).toEqual([
-      expect.stringMatching(/^HD1 seçilemez\. Seçenekler: NM1, NM2/),
+      expect.stringMatching(/^HD1 seçilemez \| NM1 NM2/),
       expect.stringMatching(/^TB seçilemez/),
       'Şu an pick sırası; yalnızca mapi yaz, ör. NM1',
     ]);
@@ -522,7 +522,7 @@ describe('ban/pick (Faz 9)', () => {
       ...playMap('oyuncu2', 'HD1', P2_WINS),
     ]);
     expect(after.state).toMatchObject({ phase: 'pick', score: { 1: 0, 2: 3 } });
-    expect(says(after.actions).at(-1)).toMatch(/Seçenekler: NM1, NM2, HD1$/);
+    expect(says(after.actions).at(-1)).toMatch(/\| NM1 NM2 HD1$/);
   });
 
   it('2v2: takım toplamı; skor satırı kaptan takımıyla', () => {

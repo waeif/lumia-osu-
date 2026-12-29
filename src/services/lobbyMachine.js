@@ -344,7 +344,7 @@ function nextBan(s, actions) {
   const options = banOptions(poolMaps(s), bannedSlots(s));
   actions.push({
     type: 'say',
-    text: `BAN sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Banlanacak mapi yaz, ör. ${options[0].slot}. Seçenekler: ${slotList(options)}`,
+    text: `BAN: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn) | ${slotList(options)}`,
   });
   actions.push({ type: 'publish' });
   return withTimer(
@@ -364,7 +364,7 @@ function nextPick(s, actions, team) {
   const options = pickOptions(poolMaps(s), bannedSlots(s), pickedSlots(s));
   actions.push({
     type: 'say',
-    text: `PICK sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Oynanacak mapi yaz, ör. ${options[0].slot}. Seçenekler: ${slotList(options)}`,
+    text: `PICK: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn) | ${slotList(options)}`,
   });
   actions.push({ type: 'publish' });
   return withTimer(
@@ -656,7 +656,7 @@ export function step(state, event, random = Math.random, now = Date.now()) {
         if (!map) {
           actions.push({
             type: 'say',
-            text: `${command.slot} seçilemez. Seçenekler: ${slotList(options)}`,
+            text: `${command.slot} seçilemez | ${slotList(options)}`,
           });
           break;
         }
