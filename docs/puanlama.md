@@ -5,7 +5,7 @@
 ## Kısaca
 
 - Her oyuncu her sunucuda, her mod için (**⚔️ 1v1** ve **👥 2v2**) ayrı bir ELO puanına sahiptir.
-- Herkes **1450** puanla başlar (aşağıdaki tablo hesabı örneklemek için 1000 kullanır); puan **100**'ün altına inmez.
+- Herkes **1450** puanla başlar; puan **100**'ün altına inmez.
 - Puan yalnızca **eşleştirme maçlarının** (`/eslestir`) onaylanmış sonucuyla değişir. Turnuva maçları puanı etkilemez. Elle puan değiştiren bir komut yoktur.
 
 ## Hesap
@@ -14,21 +14,26 @@
    `E = 1 / (1 + 10^((Rakip − Oyuncu) / 400))`
    Eşit puanda %50; 400 puan önde olan oyuncu için yaklaşık %91.
 2. **Yeni puan:** `R' = R + K × (S − E)` — kazanınca `S = 1`, kaybedince `S = 0`. Sonuç tam sayıya yuvarlanır.
-3. **K katsayısı:** `32`. Oyuncunun o moddaki **ilk 10 maçında** `40` (yeni oyuncunun puanı doğru yerine daha hızlı oturur).
+3. **K katsayısı:** herkes için `40`. Eşit puanda kazanan **+20**, kaybeden **−20**; 1v1'de kazananın aldığı puan kaybedenin verdiği puana eşittir (100 tabanı hariç).
+
+Yani puanı yüksek olan kazanırsa az alır ve rakibi az kaybeder; puanı düşük olan kazanırsa çok alır ve rakibi çok kaybeder.
 
 ## 2v2
 
 - Rakip puanı, **karşı takımın ortalamasıdır**.
-- Her oyuncu kendi puanı ve kendi K'sı ile hesaplanır: aynı takımdaki güçlü oyuncu kazanınca daha az, zayıf oyuncu daha çok puan alır.
+- Her oyuncu kendi puanı ile hesaplanır: aynı takımdaki güçlü oyuncu kazanınca daha az, zayıf oyuncu daha çok puan alır.
 
-## Örnekler (10+ maç oynamış oyuncular, K = 32)
+## Örnekler (1v1)
 
-| Durum | Kazanan | Kaybeden |
+| ELO farkı | Yüksek puanlı kazanırsa | Düşük puanlı kazanırsa |
 |---|---|---|
-| 1000 – 1000 | +16 → 1016 | −16 → 984 |
-| 1400, 1000'i yenerse | +3 → 1403 | −3 → 997 |
-| 1000, 1400'ü yenerse | +29 → 1029 | −29 → 1371 |
-| 2v2: (1200 + 800) – (1000 + 1000), 1. takım kazanır | 1200: +8 · 800: +24 | her biri −16 |
+| 0 | +20 / −20 | +20 / −20 |
+| 50 | +17 / −17 | +23 / −23 |
+| 100 | +14 / −14 | +26 / −26 |
+| 200 | +10 / −10 | +30 / −30 |
+| 300 (eşleşme sınırı) | +6 / −6 | +34 / −34 |
+
+2v2 örneği: (1200 + 800) – (1000 + 1000), 1. takım kazanır → 1200: +10 · 800: +30 · rakiplerin her biri −20.
 
 ## Puanı etkilemeyenler
 

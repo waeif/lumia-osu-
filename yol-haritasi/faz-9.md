@@ -11,17 +11,25 @@
 - Seçim/ban süresi **90 sn**; süre dolarsa ban atlanır, seçimde kalan haritalardan rastgele biri oynatılır
 - Her harita: `!mp map`, `!mp mods`, oyuncular hazır olunca veya 120 sn sonra `!mp start`; skor ScoreV2, 2v2'de takım toplamı
 - İki taraf da 3–3 olursa **TB** oynanır
-- Oyuncu lobiden çıkarsa 3 dk dönmesi beklenir; dönmezse hükmen kaybeder
+- Roll'u Lumia iki taraf adına atar
+- Oyuncu lobiden çıkarsa 3 dk dönmesi beklenir; dönmezse hükmen kaybeder. Her çıkışta lobiye uyarı yazılır
 
 ## Görevler (TODO)
 
 ### Ban/pick ve maç
 - [x] Saf durum makinesi `havuz → roll → ban → pick → oynanıyor → (tb) → bitti`; geçersiz komut/sıra dışı oyuncu reddi + kapsamlı testler (tam BO7, TB, zaman aşımı, hükmen) — ayrı dosya yerine `services/lobbyMachine.js` genişletildi, kurallar `services/draftRules.js`
-- [x] Lobi komutları: `ban NM2`, `pick HD1` (büyük/küçük harf duyarsız); banlı/oynanmış harita tekrar seçilemez (havuz biterse oynanmışlar tekrar seçilebilir; TB dışı 8 mapten azsa ban yok)
+- [x] Lobi komutları: ban/pick sırasında yalnızca map kodu, ör. `NM2` (büyük/küçük harf duyarsız); banlı/oynanmış harita tekrar seçilemez (havuz biterse oynanmışlar tekrar seçilebilir; TB dışı 8 mapten azsa ban yok)
 - [x] Map bitince skorları oku, kazananı belirle, skor tablosunu lobiye (`a (1) - b (0)`) ve Discord'a yaz; berabere/durdurulan map tekrar oynanır; her mapte NF (FM/TB: Freemod)
 - [x] Maç bitince: `ranked_matches` sonucu + ELO + `rating_history` + `audit_log` tek transaction; Discord'da "+16 → 1466" sonucu; `!mp close`
 - [x] `!mp abort` → map tekrar oynanır; bot yeniden başlatma / bağlantı kopması / lobi kapanması: yarım kalan maç `iptal`, ELO değişmez, Discord'a bildirilir
 - [x] Yedek yol kaldırıldı (öğrenci kararı, 29.12.2026): `/mac sonuc` yok, sonuç yalnızca lobiden; osu! bağlantısı veya havuz yoksa `/eslestir` maç kurmaz
+
+### Oyun testi sonrası değişiklikler (29.12.2026)
+- [x] Lobi listeleri alt alta; otomatik roll; `ban`/`pick` yazmadan map kodu
+- [x] Lobiden her çıkışta (katılma aşaması ve ikinci çıkan dahil) hükmen uyarısı; her oyuncunun süresi ayrı
+- [x] ELO: K = 40 herkes için; eşit puanda ±20, fark büyüdükçe favori az kazanır
+- [x] `/yardim` eklendi, `/ping` kaldırıldı
+- [ ] Değişikliklerin gerçek lobide denenmesi
 
 ### Yetki, hata yönetimi, testler
 - [ ] Yetki matrisini (`docs/yetki-matrisi.md`) koddaki her komut ve lobi komutuyla karşılaştır; organizatör rolsüz yeni modele göre güncelle

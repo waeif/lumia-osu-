@@ -31,7 +31,7 @@ const setVeteran = (playerId, mode, elo, n = 10) =>
     .run(GUILD_A, mode, playerId, elo, n, n);
 
 describe('rankedMatchService.complete', () => {
-  it('kabul kriteri: eşit puanlı 10+ maçlı oyuncular — kazanan +16, kaybeden −16', () => {
+  it('kabul kriteri: eşit puanlı oyuncular — kazanan +20, kaybeden −20 (maç sayısından bağımsız)', () => {
     setVeteran(p1.id, '1v1', STARTING_ELO);
     setVeteran(p2.id, '1v1', STARTING_ELO);
     const id = seedRankedMatch(t, GUILD_A, '1v1', [[p1.id], [p2.id]]);
@@ -49,21 +49,21 @@ describe('rankedMatchService.complete', () => {
       team2Score: 3,
     });
     expect(results.map((r) => [r.playerId, r.delta])).toEqual([
-      [p1.id, -16],
-      [p2.id, 16],
+      [p1.id, -20],
+      [p2.id, 20],
     ]);
     expect(repos.ratings.getOrDefault(GUILD_A, p2.id, '1v1')).toMatchObject({
-      elo: STARTING_ELO + 16,
+      elo: STARTING_ELO + 20,
       wins: 11,
     });
     expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1')).toMatchObject({
-      elo: STARTING_ELO - 16,
+      elo: STARTING_ELO - 20,
       losses: 1,
     });
     // Geçmiş aynı işlemde yazıldı; denetim kaydında ELO değişimi var.
     expect(repos.ratings.historyPage(GUILD_A, p2.id, '1v1').items[0]).toMatchObject({
       rankedMatchId: id,
-      delta: 16,
+      delta: 20,
       createdAt: '2026-12-21T12:00:00.000Z',
     });
     const audit = t.db
@@ -79,7 +79,7 @@ describe('rankedMatchService.complete', () => {
     ]);
     service.complete({ guildId: GUILD_A, matchId: id, team1Score: 2, team2Score: 0, actorId: 'x' });
     for (const p of [p1, p2]) {
-      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(STARTING_ELO + 20); // K = 40
+      expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(STARTING_ELO + 20);
     }
     for (const p of [p3, p4]) {
       expect(repos.ratings.getOrDefault(GUILD_A, p.id, '2v2').elo).toBe(STARTING_ELO - 20);

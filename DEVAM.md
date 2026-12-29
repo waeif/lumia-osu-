@@ -1,12 +1,13 @@
 # DEVAM — Kaldığımız Yer
 
-**Tarih:** 29.12.2026 · **Faz:** 9 🟡 (ban/pick + otomatik sonuç kodlandı, 870 test; gerçek lobide deneme bekleniyor) · Dal: `claude/zealous-gates-si08nz`
+**Tarih:** 29.12.2026 · **Faz:** 9 🟡 (oyun testi yapıldı, istenen değişiklikler kodlandı; gerçek lobide yeniden deneme bekleniyor) · Dal: `claude/friendly-tesla-i7hbnn` (`claude/zealous-gates-si08nz` üstüne)
 
 ## Son yapılanlar
-- RomAI 1400–1500 havuzları (`npm run havuz-yukle -- data/havuzlar/romai-1400-1500.json`), başlangıç ELO 1450, oylamada 6 havuz
-- Faz 9: lobide `ban`/`pick`, Lumia `!mp map/mods/start`, skor BanchoBot'tan, her map sonrası `a (1) - b (0)`, BO7 + TB, sonuç ve ELO otomatik
-- `/mac sonuc` kaldırıldı; osu! bağlantısı/havuz yoksa `/eslestir` maç kurmaz; lobi açılamazsa, bağlantı koparsa veya bot yeniden başlarsa maç iptal
+- Lobi: listeler alt alta, roll'u Lumia atar, ban/pick'te yalnızca map kodu (`NM1`)
+- Lobiden her çıkışta hükmen uyarısı (katılma aşaması ve ikinci çıkan dahil); her oyuncunun 3 dakikası ayrı
+- ELO: K = 40 herkes için (eşit puanda ±20, 100 farkta ±14 / ±26); `docs/puanlama.md`
+- `/yardim` eklendi, `/ping` kaldırıldı
 
 ## Sıradaki adım
-- `npm run deploy-commands` (`/mac sonuc` Discord'dan kalkar) → iki arkadaşla gerçek 1v1 (IRC hesabı lobiyi yönetir, oynamaz)
+- `npm run deploy-commands` → botu yeniden başlat → gerçek lobide dene (çıkıp girme dahil)
 - Faz 9 kalanlar: yetki matrisi kontrolü, bekleme süreleri, `unhandledRejection`, entegrasyon testi, `docs/test-senaryolari.md`, `npm audit`

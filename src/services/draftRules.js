@@ -50,16 +50,20 @@ export function pickOptions(maps, banned, picked) {
 }
 
 /**
- * `ban NM2` / `pick hd1` (büyük/küçük harf duyarsız). Değilse null.
+ * Map kodu (`NM2`, `hd1`; büyük/küçük harf duyarsız): ban mı pick mi olduğunu aşama belirler.
+ * Eski alışkanlıkla başına `ban`/`pick` yazılırsa `kind` dolar. Tanınmayan metin için null.
  * @param {string} text
- * @returns {{ kind: 'ban' | 'pick', slot: string } | null}
+ * @returns {{ kind: 'ban' | 'pick' | null, slot: string } | null}
  */
 export function parseDraftCommand(text) {
-  const match = /^(ban|pick)\s+(nm[1-6]|hd[1-4]|hr[1-4]|dt[1-4]|fm[1-4]|tb)$/i.exec(
+  const match = /^(?:(ban|pick)\s+)?(nm[1-6]|hd[1-4]|hr[1-4]|dt[1-4]|fm[1-4]|tb)$/i.exec(
     String(text ?? '').trim(),
   );
   return match
-    ? { kind: /** @type {'ban' | 'pick'} */ (match[1].toLowerCase()), slot: match[2].toUpperCase() }
+    ? {
+        kind: /** @type {'ban' | 'pick' | null} */ (match[1]?.toLowerCase() ?? null),
+        slot: match[2].toUpperCase(),
+      }
     : null;
 }
 
@@ -87,3 +91,13 @@ export function mapLabel(map) {
 
 /** Seçenek listesi: `NM1, NM3, HD2 …` */
 export const slotList = (maps) => maps.map((m) => m.slot).join(', ');
+
+/** Seçenekler mod başına bir satır: `['NM1, NM3', 'HD2', …]` (lobide alt alta yazılır). */
+export function slotLines(maps) {
+  const groups = new Map();
+  for (const map of maps) {
+    const mod = map.slot.slice(0, 2);
+    groups.set(mod, [...(groups.get(mod) ?? []), map]);
+  }
+  return [...groups.values()].map(slotList);
+}

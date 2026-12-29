@@ -86,15 +86,15 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
     expect(embed.fields[2].value).toBe('**Orta** · ELO 1000');
     expect(embed.fields[3]).toMatchObject({
       name: '🎲 Roll',
-      value: 'oyuncu1: **20** · oyuncu2: **70**',
+      value: 'oyuncu1: **20**\noyuncu2: **70**',
     });
     expect(embed.description).toBe(
-      '🎯 oyuncu1 (1) - oyuncu2 (0) · Seçim sırası **oyuncu1**’da (lobide `pick HD1` gibi, 90 sn).',
+      '🎯 oyuncu1 (1) - oyuncu2 (0) · Seçim sırası **oyuncu1**’da (lobide yalnızca map kodu yazılır, ör. `HD1`, 90 sn).',
     );
     expect(embed.fields[4]).toMatchObject({
       name: '🗺️ Mapler',
       value:
-        '🚫 oyuncu1: HD1 · oyuncu2: atlandı\n`NM1` oyuncu2 seçti · ✅ **oyuncu1** (812.345 – 790.111)',
+        '🚫 oyuncu1: HD1\n🚫 oyuncu2: atlandı\n`NM1` oyuncu2 seçti · ✅ **oyuncu1** (812.345 – 790.111)',
     });
     expect(embed.description).not.toContain('/mac sonuc');
   });
@@ -223,11 +223,11 @@ describe('createLobbyPublisher', () => {
     await Promise.all([
       publish(GUILD_A, id, view({ phase: 'olusturuluyor', lobbyId: null })),
       publish(GUILD_A, id, view({ phase: 'katilma' })), // atlanır
-      publish(GUILD_A, id, view({ phase: 'roll' })),
+      publish(GUILD_A, id, view({ phase: 'havuz_oylama' })),
     ]);
     expect(edits).toHaveLength(2);
     expect(edits[0]).toContain('açılıyor');
-    expect(edits[1]).toContain('Roll');
+    expect(edits[1]).toContain('Havuz oylaması');
     expect(waits).toEqual([MIN_EDIT_INTERVAL_MS]);
     // Mesaj bir kez çekildi, sonra saklandı.
     expect(client.channels.fetch).toHaveBeenCalledTimes(1);

@@ -83,23 +83,20 @@ describe('lobi akışı (sahte lobi)', () => {
     transport.chat(lobbyId, 'oyuncu2', '2');
     expect(dbMatch(id)).toMatchObject({ mapPoolName: 'Kolay', mapPoolElo: 800 });
 
-    transport.chat(lobbyId, 'oyuncu1', '!roll');
-    transport.bancho(lobbyId, { type: 'roll', name: 'oyuncu1', value: 20 });
-    transport.chat(lobbyId, 'oyuncu2', '!roll');
-    transport.bancho(lobbyId, { type: 'roll', name: 'oyuncu2', value: 70 });
-    expect(dbMatch(id)).toMatchObject({ team1Roll: 20, team2Roll: 70, firstPickTeam: 2 });
+    // Roll'u Lumia atar (sahte rastgele hep 0: 1 - 1 eşit → 1 - 2).
+    expect(dbMatch(id)).toMatchObject({ team1Roll: 1, team2Roll: 2, firstPickTeam: 2 });
     // Havuzda tek map var: ban yok, ilk pick roll'u kazananda.
     expect(lastView(id)).toMatchObject({
       phase: 'pick',
       turn: 2,
       firstPickTeam: 2,
-      rolls: { 1: 20, 2: 70 },
+      rolls: { 1: 1, 2: 2 },
     });
     expect(manager.counts()).toEqual({ active: 1, waiting: 0 });
 
     // Faz 9: 4 map oynanır, skor BanchoBot'tan okunur; sonuç ve ELO otomatik yazılır.
     for (const picker of ['oyuncu2', 'oyuncu1', 'oyuncu2', 'oyuncu1']) {
-      transport.chat(lobbyId, picker, 'pick NM1');
+      transport.chat(lobbyId, picker, 'NM1');
       transport.bancho(lobbyId, { type: 'allReady' });
       transport.bancho(lobbyId, { type: 'matchStarted' });
       transport.bancho(lobbyId, {
@@ -153,7 +150,7 @@ describe('lobi akışı (sahte lobi)', () => {
     transport.bancho(lobbyId, joined('oyuncu2'));
     transport.bancho(lobbyId, { type: 'left', name: 'oyuncu1' });
     vi.advanceTimersByTime(VOTE_TIMEOUT_MS); // aşama zamanlayıcısı ayrı çalışmaya devam eder
-    expect(lastView(id).phase).toBe('roll');
+    expect(lastView(id).phase).toBe('pick');
     vi.advanceTimersByTime(REJOIN_TIMEOUT_MS - VOTE_TIMEOUT_MS);
     expect(dbMatch(id)).toMatchObject({
       status: 'tamamlandi',
@@ -198,7 +195,7 @@ describe('lobi akışı (sahte lobi)', () => {
     transport.bancho(lobbyId, joined('oyuncu2'));
     vi.advanceTimersByTime(VOTE_TIMEOUT_MS);
     expect(dbMatch(id).mapPoolName).toBe('Orta'); // random () => 0 → ilk seçenek
-    expect(lastView(id).phase).toBe('roll');
+    expect(lastView(id).phase).toBe('pick');
   });
 });
 

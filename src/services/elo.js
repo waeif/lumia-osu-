@@ -4,23 +4,19 @@
  *
  * - Beklenen skor: E = 1 / (1 + 10^((Rakip − Oyuncu) / 400))
  * - Yeni puan: R' = R + K × (S − E), tam sayıya yuvarlanır, taban 100
- * - K = 32; oyuncunun o moddaki ilk 10 maçında K = 40
- * - Takım maçı (2v2): rakip puanı karşı takımın ortalaması; her oyuncu kendi puanı ve kendi K'sı ile
+ * - K = 40 (herkes için aynı): eşit puanda ±20; favori kazanırsa iki tarafın değişimi de küçülür,
+ *   sürpriz sonuçta ikisi de büyür. 1v1'de kazananın aldığı = kaybedenin verdiği (taban hariç)
+ * - Takım maçı (2v2): rakip puanı karşı takımın ortalaması; her oyuncu kendi puanı ile
  */
 import { ELO_FLOOR } from '../db/repositories/ratingRepository.js';
 
-/** Normal K katsayısı. */
-export const K_FACTOR = 32;
-/** Yeni oyuncunun K katsayısı (puanı doğru yerine daha hızlı oturur). */
-export const K_FACTOR_NEW = 40;
-/** Bu kadar maçtan az oynamış oyuncu "yeni" sayılır. */
-export const NEW_PLAYER_MATCHES = 10;
+/** Eşit puanlı maçta kazanan +20, kaybeden −20 alır (K / 2). */
+export const K_FACTOR = 40;
 
 /**
  * @typedef {object} RatedPlayer
  * @property {number} playerId
  * @property {number} elo Güncel ELO (bu moddaki)
- * @property {number} matchesPlayed Bu moddaki maç sayısı (K seçimi için)
  */
 
 /**
@@ -44,24 +40,15 @@ export function expectedScore(rating, opponentRating) {
 }
 
 /**
- * @param {number} matchesPlayed Bu moddaki oynanmış maç sayısı (bu maç hariç)
- * @returns {number}
- */
-export function kFactor(matchesPlayed) {
-  return matchesPlayed < NEW_PLAYER_MATCHES ? K_FACTOR_NEW : K_FACTOR;
-}
-
-/**
  * Tek oyuncunun yeni puanı.
  * @param {object} input
  * @param {number} input.rating
  * @param {number} input.opponentRating Rakip (takımda: karşı takımın ortalaması)
  * @param {0 | 1} input.score 1 = kazandı, 0 = kaybetti
- * @param {number} input.k
  * @returns {number} Tam sayı, en az ELO_FLOOR
  */
-export function newRating({ rating, opponentRating, score, k }) {
-  const next = Math.round(rating + k * (score - expectedScore(rating, opponentRating)));
+export function newRating({ rating, opponentRating, score }) {
+  const next = Math.round(rating + K_FACTOR * (score - expectedScore(rating, opponentRating)));
   return Math.max(ELO_FLOOR, next);
 }
 
@@ -92,7 +79,6 @@ export function rateTeams({ teams, winnerTeam }) {
         rating: player.elo,
         opponentRating,
         score: won ? 1 : 0,
-        k: kFactor(player.matchesPlayed),
       });
       return {
         playerId: player.playerId,

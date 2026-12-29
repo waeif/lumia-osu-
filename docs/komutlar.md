@@ -69,7 +69,7 @@ Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, f
 
 **Elle sonuç yok (Faz 9):** `/mac sonuc` kaldırıldı; sonuç ve ELO yalnızca osu! lobisinden yazılır. Lobi açılamazsa, osu! bağlantısı koparsa veya bot yeniden başlarsa maç iptal edilir (ELO değişmez).
 
-**Lobi komutları** (osu! sohbetinde, yalnızca kaptan ve sırası gelince): havuz numarası `1`–`6`, `!roll`, `ban NM2`, `pick HD1` (büyük/küçük harf fark etmez). Lumia `!mp map/mods/start` gönderir; her mapten sonra lobiye `a (1) - b (0)` yazar; 4 map alan kazanır, 3–3'te TB. Ayrıntı: `services/lobbyMachine.js`, `services/draftRules.js`.
+**Lobi komutları** (osu! sohbetinde, yalnızca kaptan ve sırası gelince): havuz numarası `1`–`6`; ban ve pick sırasında yalnızca map kodu, ör. `NM2` (büyük/küçük harf fark etmez, ban mı pick mi olduğunu aşama belirler). Roll'u Lumia iki taraf adına atar. Listeler alt alta (satır başına bir mesaj) yazılır. Lobiden her çıkışta kalan süre ve hükmen uyarısı yazılır. Lumia `!mp map/mods/start` gönderir; her mapten sonra lobiye `a (1) - b (0)` yazar; 4 map alan kazanır, 3–3'te TB. Ayrıntı: `services/lobbyMachine.js`, `services/draftRules.js`.
 
 **Eşleşme duyurusu** (📢, `lib/matchAnnouncer.js`): `/ayarlar eslestirme-kanali` kanalına, ayar yoksa son kuyruğa girenin kanalına. Mod rozeti, oyuncular ve ELO'ları; yalnızca eşleşen kişiler etiketlenir (`allowedMentions: { parse: [], users }`).
 
@@ -109,7 +109,7 @@ Tüm alt komutlarda yetki her çağrıda ve butonda sunucu tarafında kontrol ed
 
 | Seçenekler | Açıklama | Görünürlük |
 |---|---|---|
-| — | Kullanıcının durumuna göre komutları gruplar (Oyuncu / Turnuva yöneticisi / Sunucu yöneticisi). Hesap bağlı değilse ilk adımı söyler. | 🔒 |
+| — | Yüklü komutları listeler (kapalı özellikler görünmez); Sunucuyu Yönet izni olana yönetici komutlarını da gösterir. Lobide ne yazılacağını ve hesap bağlı değilse ilk adımı söyler. | 🔒 |
 
 ---
 

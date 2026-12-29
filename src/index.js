@@ -93,6 +93,9 @@ const lobbies = osuIrc
     })
   : null;
 
+// Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
+const commands = await loadCommands(COMMANDS_DIR, { enabledFeatures: enabledFeatures(config) });
+
 /** @type {import('./lib/commandLoader.js').CommandContext} */
 const commandContext = Object.freeze({
   repos: database.repos,
@@ -105,10 +108,8 @@ const commandContext = Object.freeze({
   queue,
   pools: createMapPoolService({ repos: database.repos, osuApi }),
   lobbies,
+  commands,
 });
-
-// Kapalı özelliklerin komutları (varsayılan: turnuva) yüklenmez.
-const commands = await loadCommands(COMMANDS_DIR, { enabledFeatures: enabledFeatures(config) });
 
 const client = new Client({
   // Yalnızca gerekli intent: slash komutları için Guilds yeterli.
