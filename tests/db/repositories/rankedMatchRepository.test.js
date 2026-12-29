@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, GUILD_A, GUILD_B } from '../../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../../helpers/fixtures.js';
+import { STARTING_ELO } from '../../../src/db/repositories/ratingRepository.js';
 
 let t, repos, p1, p2, p3, p4;
 beforeEach(() => {
@@ -19,10 +20,10 @@ describe('transactions.createRankedMatch', () => {
     const match = repos.rankedMatches.findById(GUILD_A, id);
     expect(match).toMatchObject({ mode: '2v2', status: 'lobi_bekliyor', winnerTeam: null });
     expect(match.players.map((p) => [p.playerId, p.team, p.eloBefore])).toEqual([
-      [p1.id, 1, 1000],
-      [p4.id, 1, 1000],
-      [p2.id, 2, 1000],
-      [p3.id, 2, 1000],
+      [p1.id, 1, STARTING_ELO],
+      [p4.id, 1, STARTING_ELO],
+      [p2.id, 2, STARTING_ELO],
+      [p3.id, 2, STARTING_ELO],
     ]);
     const audit = t.db
       .prepare("SELECT actor_discord_id AS actor FROM audit_log WHERE action = 'eslesme_olustur'")

@@ -19,7 +19,7 @@ export const JOIN_TIMEOUT_MS = 3 * 60_000;
 export const VOTE_TIMEOUT_MS = 60_000;
 export const ROLL_TIMEOUT_MS = 60_000;
 /** Oylamaya çıkan havuz sayısı (yol haritası: 3–6). */
-export const POOL_CHOICES = 4;
+export const POOL_CHOICES = 6;
 export const ROLL_MAX = 100;
 
 /** Takım renkleri (2v2, TeamVs): 1. takım kırmızı, 2. takım mavi. */

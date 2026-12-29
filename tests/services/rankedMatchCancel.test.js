@@ -8,6 +8,7 @@ import {
 } from '../../src/services/rankedMatchService.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z');
 
@@ -48,7 +49,7 @@ describe('/mac iptal — iki takımın onayı', () => {
     expect(match).toMatchObject({ status: 'iptal', cancelReason: CANCEL_REASONS.agreed });
     expect(match.finishedAt).toBe('2026-12-22T12:00:00.000Z');
     expect(eloRows()).toBe(0);
-    expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1').elo).toBe(1000);
+    expect(repos.ratings.getOrDefault(GUILD_A, p1.id, '1v1').elo).toBe(STARTING_ELO);
     expect(repos.rankedMatches.findActiveOfPlayer(GUILD_A, p1.id)).toBeUndefined();
     const actions = t.db
       .prepare(

@@ -5,6 +5,7 @@ import { createLobbyPublisher } from '../../src/lib/matchAnnouncer.js';
 import { COLORS } from '../../src/lib/constants.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const view = (overrides = {}) => ({
   phase: 'katilma',
@@ -110,8 +111,8 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
           playerId: p1.id,
           mode: '1v1',
           rankedMatchId: id,
-          eloBefore: 1000,
-          eloAfter: 980,
+          eloBefore: STARTING_ELO,
+          eloAfter: STARTING_ELO - 20,
           reason: 'mac',
           outcome: 'loss',
         },
@@ -119,8 +120,8 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
           playerId: p2.id,
           mode: '1v1',
           rankedMatchId: id,
-          eloBefore: 1000,
-          eloAfter: 1020,
+          eloBefore: STARTING_ELO,
+          eloAfter: STARTING_ELO + 20,
           reason: 'mac',
           outcome: 'win',
         },

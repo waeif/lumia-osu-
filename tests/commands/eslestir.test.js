@@ -7,6 +7,7 @@ import { COLORS } from '../../src/lib/constants.js';
 import { createQueueService } from '../../src/services/queueService.js';
 import { createTestDb, GUILD_A } from '../helpers/db.js';
 import { linkedPlayer } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const quietLogger = () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() });
 
@@ -63,8 +64,8 @@ describe('/eslestir', () => {
     expect(embed.color).toBe(COLORS.info);
     expect(embed.title).toBe('🔎 Kuyruğa girdin · 👥 2v2');
     expect(embed.fields.map((f) => [f.name, f.value])).toEqual([
-      ["📈 ELO'n", '1000'],
-      ['🎯 Şu anki aralık', '±100 (900–1100)'],
+      ["📈 ELO'n", String(STARTING_ELO)],
+      ['🎯 Şu anki aralık', `±100 (${STARTING_ELO - 100}–${STARTING_ELO + 100})`],
       ['⏳ Bekleyen', 'Yalnızca sen'],
     ]);
     expect(embed.description).toContain(`<t:${Math.floor(clock / 1000)}:R>`);

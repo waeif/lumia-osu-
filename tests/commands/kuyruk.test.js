@@ -6,6 +6,7 @@ import { COLORS } from '../../src/lib/constants.js';
 import { createQueueService } from '../../src/services/queueService.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const quietLogger = () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() });
 
@@ -61,7 +62,7 @@ describe('/kuyruk', () => {
     const payload = await run('durum');
     const embed = payload.embeds[0].data;
     expect(embed.title).toBe('🔎 Kuyruktasın · ⚔️ 1v1');
-    expect(embed.fields[1].value).toBe('±125 (875–1125)');
+    expect(embed.fields[1].value).toBe(`±125 (${STARTING_ELO - 125}–${STARTING_ELO + 125})`);
     expect(embed.fields[2].value).toBe('Sen + 1 kişi');
     expect(payload.components[0].components[0].data.custom_id).toBe('eslestir:cik');
   });
@@ -78,8 +79,8 @@ describe('/kuyruk', () => {
     seedRankedMatch(t, GUILD_A, '1v1', [[p1.id], [p2.id]]);
     const embed = (await run('durum')).embeds[0].data;
     expect(embed.title).toBe('⚔️ Bitmemiş maçın var · ⚔️ 1v1');
-    expect(embed.description).toContain('oyuncu1 (1000)');
-    expect(embed.description).toContain('oyuncu2 (1000)');
+    expect(embed.description).toContain(`oyuncu1 (${STARTING_ELO})`);
+    expect(embed.description).toContain(`oyuncu2 (${STARTING_ELO})`);
     expect(embed.description).toContain('/mac sonuc');
   });
 

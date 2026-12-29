@@ -44,6 +44,8 @@ const POOLS = [
   { id: 3, name: 'Zor', elo: 1300 },
   { id: 4, name: 'Çok zor', elo: 1600 },
   { id: 5, name: 'Efsane', elo: 2500 },
+  { id: 6, name: 'Başlangıç', elo: 400 },
+  { id: 7, name: 'Uzman', elo: 2000 },
 ];
 
 const bancho = (event) => ({ type: 'bancho', event });
@@ -70,7 +72,14 @@ describe('başlangıç', () => {
     const s = createLobbyState({ match: match2v2, pools: POOLS });
     expect(s.players.filter((p) => p.captain).map((p) => p.name)).toEqual(['a1', 'b1']);
     expect(s.matchElo).toBe(1075);
-    expect(s.choices.map((p) => p.name)).toEqual(['Orta', 'Zor', 'Kolay', 'Çok zor']);
+    expect(s.choices.map((p) => p.name)).toEqual([
+      'Orta',
+      'Zor',
+      'Kolay',
+      'Çok zor',
+      'Başlangıç',
+      'Uzman',
+    ]); // en uzak (Efsane) dışarıda
     expect(s.choices).toHaveLength(POOL_CHOICES);
     expect(lobbyTitle(s)).toBe('Lumia #13: (a1) vs (b1)');
     expect(lobbyTitle(createLobbyState({ match: match1v1, pools: [] }))).toBe(
@@ -123,7 +132,7 @@ describe('lobi açılışı ve katılma', () => {
     ]);
     expect(state.phase).toBe('havuz_oylama');
     expect(says(actions).at(-1)).toBe(
-      'Herkes geldi. Kaptanlar havuz numarası yazsın (60 sn): 1) Orta [1050] · 2) Kolay [800] · 3) Zor [1300] · 4) Çok zor [1600]',
+      'Herkes geldi. Kaptanlar havuz numarası yazsın (60 sn): 1) Orta [1050] · 2) Kolay [800] · 3) Zor [1300] · 4) Çok zor [1600] · 5) Başlangıç [400] · 6) Uzman [2000]',
     );
   });
 
@@ -220,7 +229,7 @@ describe('havuz oylaması (kabul kriteri)', () => {
 
   it('süre dolarsa tek oy verenin havuzu; kimse vermezse rastgele', () => {
     expect(run(voting(), [chat('oyuncu2', '2'), timeout], never).state.pool.id).toBe(1);
-    expect(run(voting(), [timeout], seq(0.99)).state.pool.id).toBe(4);
+    expect(run(voting(), [timeout], seq(0.99)).state.pool.id).toBe(7);
   });
 
   it('havuz yoksa veya tek havuz varsa oylama atlanır', () => {

@@ -30,7 +30,7 @@
 ### Lobi akışı
 - [x] Eşleşmede lobi aç: `!mp make Lumia: A vs B`, `!mp set` (1v1 HeadToHead, 2v2 TeamVs; ScoreV2), `!mp invite`, 2v2'de takım renkleri; Discord'a lobi bağlantısı
 - [x] Katılma süresi (3 dk): gelmeyen taraf hükmen kaybeder; iki taraf da gelmezse maç iptal (ELO değişmez); `!mp close`
-- [x] Havuz oylaması: en yakın 3–6 havuz lobiye yazılır; iki kaptan numara yazar — **aynıysa o havuz, farklıysa ikisinden biri rastgele**; süre dolarsa seçen tek kaptanın havuzu, kimse seçmezse rastgele
+- [x] Havuz oylaması: en yakın **6** havuz lobiye yazılır (`POOL_CHOICES`); iki kaptan numara yazar — **aynıysa o havuz, farklıysa ikisinden biri rastgele**; süre dolarsa seçen tek kaptanın havuzu, kimse seçmezse rastgele
 - [x] Roll: kaptanlar lobide `!roll` yazar (BanchoBot sonucu okunur); eşitlikte tekrar; süre dolarsa bot adına rastgele; yüksek atan ilk seçimi yapar
 - [x] Discord'da canlı maç mesajı: havuz, roll sonuçları, lobi bağlantısı
 - [x] Eşzamanlı lobi sınırı `OSU_IRC_MAX_LOBBIES` (varsayılan 4): fazlası "Sırada" gösterilir, yer açılınca lobisi açılır

@@ -6,6 +6,7 @@ import {
 } from '../../src/lib/matchAnnouncer.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
+import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 
 const CHANNEL = '400000000000000001';
 const SETTINGS_CHANNEL = '400000000000000002';
@@ -50,7 +51,7 @@ describe('buildMatchAnnouncement', () => {
     const embed = payload.embeds[0].data;
     expect(embed.title).toBe('⚔️ Eşleşme bulundu · ⚔️ 1v1');
     expect(embed.fields.map((f) => f.name)).toEqual(['1. oyuncu', '2. oyuncu']);
-    expect(embed.fields[0].value).toContain('oyuncu1 · 📈 1000');
+    expect(embed.fields[0].value).toContain(`oyuncu1 · 📈 ${STARTING_ELO}`);
     expect(embed.description).toContain('/mac sonuc');
   });
 
@@ -64,8 +65,8 @@ describe('buildMatchAnnouncement', () => {
     const embed = payload.embeds[0].data;
     expect(embed.title).toBe('⚔️ Eşleşme bulundu · 👥 2v2');
     expect(embed.fields.map((f) => f.name)).toEqual([
-      '1. takım (ort. 1000)',
-      '2. takım (ort. 1000)',
+      `1. takım (ort. ${STARTING_ELO})`,
+      `2. takım (ort. ${STARTING_ELO})`,
     ]);
   });
 });

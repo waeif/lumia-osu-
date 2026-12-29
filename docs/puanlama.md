@@ -5,7 +5,7 @@
 ## Kısaca
 
 - Her oyuncu her sunucuda, her mod için (**⚔️ 1v1** ve **👥 2v2**) ayrı bir ELO puanına sahiptir.
-- Herkes **1000** puanla başlar; puan **100**'ün altına inmez.
+- Herkes **1450** puanla başlar (aşağıdaki tablo hesabı örneklemek için 1000 kullanır); puan **100**'ün altına inmez.
 - Puan yalnızca **eşleştirme maçlarının** (`/eslestir`) onaylanmış sonucuyla değişir. Turnuva maçları puanı etkilemez. Elle puan değiştiren bir komut yoktur.
 
 ## Hesap
