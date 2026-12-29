@@ -12,7 +12,8 @@
 - Her harita: `!mp map`, `!mp mods`, oyuncular hazır olunca veya 120 sn sonra `!mp start`; skor ScoreV2, 2v2'de takım toplamı
 - İki taraf da 3–3 olursa **TB** oynanır
 - Roll'u Lumia iki taraf adına atar
-- Oyuncu lobiden çıkarsa 3 dk dönmesi beklenir; dönmezse hükmen kaybeder. Her çıkışta lobiye uyarı yazılır
+- Map oynanırken lobiden çıkan hemen hükmen kaybeder
+- Map aralarında oyuncu lobiden çıkarsa 3 dk dönmesi beklenir; dönmezse hükmen kaybeder. Her çıkışta lobiye uyarı yazılır
 
 ## Görevler (TODO)
 

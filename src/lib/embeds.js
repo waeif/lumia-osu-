@@ -743,6 +743,7 @@ export function helpEmbed({ playerCommands, adminCommands, linked }) {
         value: [
           'Havuz oylaması: havuzun numarası, ör. `2`',
           'Ban veya pick sırası sendeyse: yalnızca map kodu, ör. `NM1`',
+          'Map oynanırken lobiden çıkan hemen hükmen kaybeder; map aralarında 3 dakikan var.',
           'Roll’u, map ve mod ayarını, skoru ve ELO’yu Lumia halleder.',
         ].join('\n'),
       },

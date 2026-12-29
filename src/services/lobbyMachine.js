@@ -17,8 +17,8 @@
  *   - Skor yalnızca BanchoBot'un "X finished playing (Score: N, …)" satırlarından okunur;
  *     her mapten sonra lobiye `a (1) - b (0)` yazılır. 4 map alan kazanır, ELO otomatik işlenir.
  *     3 mapi olan taraf için `MAÇ PUANI`, 3–3'te `TB HYPE!` yazılır.
- *   - Lobiden her çıkışta lobiye kalan süre yazılır; maç sırasında çıkan oyuncu 3 dk içinde
- *     dönmezse takımı hükmen kaybeder.
+ *   - Map oynanırken lobiden çıkan oyuncunun takımı hemen hükmen kaybeder. Diğer aşamalarda her
+ *     çıkışta lobiye kalan süre yazılır; 3 dk içinde dönmezse takımı hükmen kaybeder.
  *   - Lobide yalnızca maçtaki kaptanların numarası ve ban-pick'i sayılır.
  *   - osu! sohbetinde satır sonu yoktur: alt alta yazılan havuz listesi satır başına bir mesajdır.
  */
@@ -458,12 +458,24 @@ function resolveAbsence(s, now, actions) {
     actions.push({ type: 'say', text: 'İki taraf da lobiye dönmedi; maç iptal (ELO değişmez).' });
     actions.push({ type: 'cancel', reason: 'İki taraf da maç sırasında lobiden çıkıp dönmedi.' });
   } else {
-    actions.push({
-      type: 'say',
-      text: `${teamName(s, loser)} ${formatDuration(REJOIN_TIMEOUT_MS)} içinde dönmedi, hükmen mağlup. Kazanan: ${teamName(s, other(loser))}!`,
-    });
-    actions.push({ type: 'forfeit', winnerTeam: other(loser) });
+    const why = `${teamName(s, loser)} ${formatDuration(REJOIN_TIMEOUT_MS)} içinde dönmedi`;
+    return forfeitMatch(s, loser, why, actions);
   }
+  return endAbsent(s, actions);
+}
+
+/** Takım hükmen kaybeder; nedeni lobiye yazılır, lobi kapanır. */
+function forfeitMatch(s, loser, why, actions) {
+  actions.push({
+    type: 'say',
+    text: `${why}, hükmen mağlup. Kazanan: ${teamName(s, other(loser))}!`,
+  });
+  actions.push({ type: 'forfeit', winnerTeam: other(loser) });
+  return endAbsent(s, actions);
+}
+
+/** Oyuncu eksikliğiyle biten maç: lobi kapanır, zamanlayıcılar geçersiz olur. */
+function endAbsent(s, actions) {
   actions.push({ type: 'close' }, { type: 'publish' });
   return {
     ...s,
@@ -471,11 +483,14 @@ function resolveAbsence(s, now, actions) {
     turn: null,
     timerToken: s.timerToken + 1,
     leaveToken: s.leaveToken + 1,
-    note: 'Oyuncu dönmedi',
+    note: 'Oyuncu lobide değil',
   };
 }
 
-/** Maçtaki bir oyuncu lobiden çıktı: hangi aşamada olursa olsun lobiye kalan süre yazılır. */
+/**
+ * Maçtaki bir oyuncu lobiden çıktı. Map oynanırken (rakip lobideyse) takımı hemen hükmen
+ * kaybeder; diğer aşamalarda lobiye dönmesi için kalan süre yazılır.
+ */
 function playerLeft(s, player, now, actions) {
   const live = LIVE_PHASES.has(s.phase);
   const deadline = live ? now + REJOIN_TIMEOUT_MS : s.joinDeadline;
@@ -485,6 +500,9 @@ function playerLeft(s, player, now, actions) {
       p === player ? { ...p, joined: false, leaveDeadline: live ? deadline : null } : p,
     ),
   };
+  if (s.phase === 'oynaniyor' && !s.settling && teamPresent(s, other(player.team))) {
+    return forfeitMatch(next, player.team, `${player.name} map oynanırken lobiden çıktı`, actions);
+  }
   const who = s.mode === '2v2' ? 'takımı hükmen' : 'hükmen';
   actions.push({
     type: 'say',
