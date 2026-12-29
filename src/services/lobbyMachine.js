@@ -16,6 +16,7 @@
  *     koyar; herkes hazır olunca veya 120 sn sonra başlatır.
  *   - Skor yalnızca BanchoBot'un "X finished playing (Score: N, …)" satırlarından okunur;
  *     her mapten sonra lobiye `a (1) - b (0)` yazılır. 4 map alan kazanır, ELO otomatik işlenir.
+ *     3 mapi olan taraf için `MAÇ PUANI`, 3–3'te `TB HYPE!` yazılır.
  *   - Lobiden her çıkışta lobiye kalan süre yazılır; maç sırasında çıkan oyuncu 3 dk içinde
  *     dönmezse takımı hükmen kaybeder.
  *   - Lobide yalnızca maçtaki kaptanların numarası ve ban-pick'i sayılır.
@@ -358,8 +359,14 @@ function nextBan(s, actions) {
 function nextPick(s, actions, team) {
   const tb = poolMaps(s).find((m) => m.slot === 'TB');
   if (s.score[1] === WIN_SCORE - 1 && s.score[2] === WIN_SCORE - 1 && tb) {
-    actions.push({ type: 'say', text: `${scoreLine(s)}: tiebreaker!` });
+    actions.push({ type: 'say', text: 'TB HYPE!' });
     return startMap({ ...s, turn: null }, actions, { ...tb, pickedBy: null });
+  }
+  // Bu mapi alınca maçı kazanacak taraf (havuzda TB yoksa 3–3'te iki taraf da).
+  const matchPoint = [1, 2].filter((t) => s.score[t] === WIN_SCORE - 1);
+  if (matchPoint.length > 0) {
+    const names = matchPoint.map((t) => teamName(s, t)).join(' ve ');
+    actions.push({ type: 'say', text: `MAÇ PUANI: ${names}!` });
   }
   const options = pickOptions(poolMaps(s), bannedSlots(s), pickedSlots(s));
   actions.push({
