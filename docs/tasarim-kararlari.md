@@ -29,7 +29,7 @@
 | Kural | Değer |
 |---|---|
 | Kapsam | **Sunucu bazlı** (`player_ratings`, bkz. [veri-modeli.md](veri-modeli.md)) |
-| Başlangıç puanı | **1000** (oyuncunun o sunucudaki ilk puanlı maçında oluşur) |
+| Başlangıç puanı | **1450** (oyuncunun o sunucudaki ilk puanlı maçında oluşur; 2026-12-29'da 1000'den değişti, RomAI havuzlarıyla uyum için) |
 | Beklenen skor | `E_A = 1 / (1 + 10^((R_B − R_A) / 400))` |
 | K katsayısı | **32** (sabit — "temel ELO" kapsamı için basit ve anlaşılır) |
 | Değişim | `Δ = round(K × (1 − E_kazanan))`; kazanan `+Δ`, kaybeden `−Δ` (sıfır toplamlı) |

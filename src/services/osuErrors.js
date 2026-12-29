@@ -8,10 +8,20 @@ import { OsuApiError } from './osuApi.js';
 /**
  * @param {unknown} error
  * @param {{ userInput?: string }} [context] not_found mesajında aranan ad gösterilir
- * @returns {unknown} OsuApiError ise UserError, değilse aynı hata (çağıran yeniden fırlatır)
+ * @returns {unknown} OsuApiError ise UserError (`cause` = OsuApiError), değilse aynı hata
  */
 export function toUserError(error, { userInput } = {}) {
   if (!(error instanceof OsuApiError)) return error;
+  // Kaynak hata `cause` olarak saklanır: toplu yükleme gibi çağıranlar altyapı hatasını ayırt eder.
+  return Object.assign(convert(error, userInput), { cause: error });
+}
+
+/**
+ * @param {OsuApiError} error
+ * @param {string | undefined} userInput
+ * @returns {UserError}
+ */
+function convert(error, userInput) {
   switch (error.kind) {
     case 'not_found':
       return new UserError(

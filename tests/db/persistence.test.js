@@ -22,7 +22,11 @@ describe('veri kalıcılığı (kabul kriteri)', () => {
 
     // 1. açılış: şema kurulur, veri yazılır
     const first = initDatabase(path);
-    expect(first.applied).toEqual(['001_baslangic_semasi.sql']);
+    expect(first.applied).toEqual([
+      '001_baslangic_semasi.sql',
+      '002_eslestirme_ve_mod_elo.sql',
+      '003_havuzlar_ve_lobi.sql',
+    ]);
     const player = first.repos.players.getOrCreate(PLAYER);
     const tournamentId = first.repos.tournaments.create(GUILD_A, {
       name: 'Kalıcılık Kupası',

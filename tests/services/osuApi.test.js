@@ -304,3 +304,44 @@ describe('createOsuApi — kurulum', () => {
     expect(() => createOsuApi({ clientId: '', clientSecret: 'x' })).toThrow();
   });
 });
+
+describe('getBeatmaps (Faz 8, havuz doğrulama)', () => {
+  const beatmap = (id, mode = 'osu') => ({
+    id,
+    mode,
+    version: 'Insane',
+    difficulty_rating: 5.37,
+    beatmapset: { artist: 'xi', title: 'Blue Zenith' },
+  });
+
+  it('tek istekte toplu sorgu; bulunanlar Map olarak döner', async () => {
+    const { api, calls } = setup(json(200, { beatmaps: [beatmap(1), beatmap(2, 'mania')] }));
+    const found = await api.getBeatmaps([1, 2, 3, 1]);
+    expect(calls('/beatmaps')).toHaveLength(1);
+    expect(calls('/beatmaps')[0][0]).toContain('/api/v2/beatmaps?ids[]=1&ids[]=2&ids[]=3');
+    expect([...found.keys()]).toEqual([1, 2]);
+    expect(found.get(1)).toEqual({
+      beatmapId: 1,
+      mode: 'osu',
+      artist: 'xi',
+      title: 'Blue Zenith',
+      version: 'Insane',
+      stars: 5.37,
+    });
+    expect(found.get(2).mode).toBe('mania');
+  });
+
+  it('geçersiz ID listesi TypeError; 429 ve beklenmeyen yanıt OsuApiError', async () => {
+    const { api } = setup(json(429, {}, { 'Retry-After': '30' }));
+    await expect(api.getBeatmaps([])).rejects.toBeInstanceOf(TypeError);
+    await expect(api.getBeatmaps([0])).rejects.toBeInstanceOf(TypeError);
+    await expect(
+      api.getBeatmaps(Array.from({ length: 51 }, (_, i) => i + 1)),
+    ).rejects.toBeInstanceOf(TypeError);
+    const limited = await captureError(api.getBeatmaps([1]));
+    expect(limited).toMatchObject({ kind: 'rate_limited', retryAfterSeconds: 30 });
+
+    const other = setup(json(200, { nope: true }));
+    expect(await captureError(other.api.getBeatmaps([1]))).toMatchObject({ kind: 'unavailable' });
+  });
+});

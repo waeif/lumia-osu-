@@ -30,6 +30,7 @@
     "deploy-commands": "node --env-file=.env src/deploy-commands.js",
     "deploy-commands:global": "node --env-file=.env src/deploy-commands.js --global",
     "backup": "node --env-file-if-exists=.env src/backup.js",
+    "havuz-yukle": "node --env-file=.env src/importPools.js",
     "test": "vitest run"
   }
 }

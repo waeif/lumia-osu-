@@ -1,4 +1,4 @@
-# Faz 5 — Turnuva Modülü ⬜
+# Faz 5 — Turnuva Modülü 🔄
 
 
 GEÇİCİ OLARAK KAPALI 
@@ -14,19 +14,19 @@ GEÇİCİ OLARAK KAPALI
 
 ## Görevler (TODO)
 
-- [ ] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı
-- [ ] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
-- [ ] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
-- [ ] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
-- [ ] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
-- [ ] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
-- [ ] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
-- [ ] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
-- [ ] `/turnuva baslat`: en az 2 katılımcı kontrolü → Faz 6'daki eşleşme üretimini çağırır, durum `devam_ediyor`
-- [ ] `/turnuva iptal`: onay butonu ile, sebep zorunlu
-- [ ] Turnuva adı için otomatik tamamlama (autocomplete) — yalnızca o sunucunun turnuvaları
-- [ ] Tüm durum değişiklikleri `audit_log`'a yazılır
-- [ ] Durum geçişleri için birim testleri (izinsiz geçişler reddediliyor mu?)
+- [x] `/ayarlar organizator-rolu <rol>`: yalnızca "Sunucuyu Yönet" iznine sahip kullanıcı *(Faz 6'da kaldırıldı: organizatör rolü yok, turnuvayı açan kişi yönetir)*
+- [x] `/turnuva olustur`: modal form (ad, açıklama, katılımcı sınırı); durum `kayit_acik`
+- [x] Turnuva duyuru embed'i + **Katıl / Ayrıl** butonları
+- [x] `/turnuva katil` ve buton: yalnızca bağlı osu! hesabı olanlar; sınır doluysa reddet
+- [x] `/turnuva ayril` ve buton: yalnızca `kayit_acik` durumunda
+- [x] `/turnuva katilimcilar`: sayfalı liste (ELO sırasıyla)
+- [x] `/turnuva bilgi`: durum, katılımcı sayısı, oluşturan
+- [x] `/turnuva kayit-kapat`: durum `kayit_kapali`, butonlar devre dışı
+- [x] `/turnuva baslat`: en az 2 katılımcı kontrolü → Faz 6'daki eşleşme üretimini çağırır, durum `devam_ediyor`
+- [x] `/turnuva iptal`: onay butonu ile, sebep zorunlu
+- [x] Turnuva adı için otomatik tamamlama (autocomplete) — yalnızca o sunucunun turnuvaları
+- [x] Tüm durum değişiklikleri `audit_log`'a yazılır
+- [x] Durum geçişleri için birim testleri (izinsiz geçişler reddediliyor mu?)
 
 ## 4 İlke Kontrolü
 

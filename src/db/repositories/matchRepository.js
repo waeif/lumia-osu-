@@ -106,6 +106,23 @@ export function createMatchRepository(db) {
        AND (@playerId IS NULL OR @playerId IN (m.player1_id, m.player2_id))
      ORDER BY m.tournament_id DESC, m.round, m.position
      LIMIT 25`);
+  // /sonuc önerileri: oyuncunun kendi maçları VE (managerId/all ile) yönettiği turnuvaların maçları.
+  const selectForResult = db.prepare(`
+    SELECT m.id, m.tournament_id AS tournamentId, t.name AS tournamentName, m.round, m.position,
+           m.status, p1.osu_username AS player1Name, p2.osu_username AS player2Name,
+           (SELECT MAX(x.round) FROM matches x WHERE x.tournament_id = m.tournament_id) AS rounds
+      FROM matches m
+      JOIN tournaments t ON t.id = m.tournament_id
+      JOIN players p1    ON p1.id = m.player1_id
+      JOIN players p2    ON p2.id = m.player2_id
+     WHERE m.guild_id = @guildId
+       AND m.status IN (SELECT value FROM json_each(@statuses))
+       AND t.status IN (SELECT value FROM json_each(@tournamentStatuses))
+       AND (@all = 1
+            OR (@playerId IS NOT NULL AND @playerId IN (m.player1_id, m.player2_id))
+            OR (@managerId IS NOT NULL AND t.created_by = @managerId))
+     ORDER BY m.tournament_id DESC, m.round DESC, m.position
+     LIMIT @limit`);
   const selectHistory = db.prepare(`
     SELECT m.id            AS matchId,
            m.tournament_id AS tournamentId,
@@ -171,6 +188,33 @@ export function createMatchRepository(db) {
         guildId,
         statuses: JSON.stringify(statuses),
         playerId,
+      });
+    },
+
+    /**
+     * `/sonuc` maç önerileri. Yetki DEĞİLDİR: seçilen maç komutta yeniden kontrol edilir.
+     * @param {string} guildId
+     * @param {object} filter
+     * @param {MatchStatus[]} filter.statuses
+     * @param {import('./tournamentRepository.js').TournamentStatus[]} filter.tournamentStatuses
+     * @param {number | null} [filter.playerId] Bu oyuncunun maçları
+     * @param {string | null} [filter.managerId] Bu kişinin açtığı turnuvaların maçları
+     * @param {boolean} [filter.all] Sunucudaki tüm maçlar (sunucu yöneticisi)
+     * @param {number} [filter.limit] En fazla kaç satır (varsayılan 100; metin araması JS'de yapılır)
+     * @returns {{ id: number, tournamentId: number, tournamentName: string, round: number, position: number, status: MatchStatus, player1Name: string | null, player2Name: string | null, rounds: number }[]}
+     */
+    listForResult(
+      guildId,
+      { statuses, tournamentStatuses, playerId = null, managerId = null, all = false, limit = 100 },
+    ) {
+      return selectForResult.all({
+        guildId,
+        statuses: JSON.stringify(statuses),
+        tournamentStatuses: JSON.stringify(tournamentStatuses),
+        playerId,
+        managerId,
+        all: all ? 1 : 0,
+        limit,
       });
     },
 

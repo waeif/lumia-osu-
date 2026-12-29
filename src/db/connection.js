@@ -5,6 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
+import { foldForSearch } from '../lib/searchText.js';
 
 /** Bellek içi veritabanı (testler için). */
 export const MEMORY_PATH = ':memory:';
@@ -14,6 +15,7 @@ export const MEMORY_PATH = ':memory:';
  * - `journal_mode = WAL`: okuma ve yazma birbirini beklemez (bellek içi veritabanında geçerli değildir).
  * - `foreign_keys = ON`: SQLite'ta varsayılan olarak kapalıdır; ilişki kuralları her bağlantıda açılmalı.
  * - `busy_timeout = 5000`: yedekleme gibi başka bir işlem dosyayı kilitlerse hemen hata vermek yerine 5 sn bekler.
+ * - `lumia_fold(metin)`: Türkçe harf duyarlı arama için SQL fonksiyonu (bkz. lib/searchText.js).
  *
  * Dosyanın bulunduğu klasör yoksa oluşturulur (ör. `./data/`).
  *
@@ -32,6 +34,7 @@ export function openDatabase(path) {
     }
     db.pragma('foreign_keys = ON');
     db.pragma('busy_timeout = 5000');
+    db.function('lumia_fold', { deterministic: true }, foldForSearch);
   } catch (error) {
     db.close();
     throw error;
