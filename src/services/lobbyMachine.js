@@ -1,23 +1,25 @@
 /**
  * osu! lobi akışı — **saf durum makinesi** (Faz 8–9). IRC, veritabanı, Discord ve saat yoktur:
- * `step(durum, olay, random)` yeni durumu ve yapılacak işleri (`actions`) döndürür; işleri
- * `lobbyManager` uygular. Rastgelelik dışarıdan verilir, testler deterministiktir.
+ * `step(durum, olay, random, now)` yeni durumu ve yapılacak işleri (`actions`) döndürür; işleri
+ * `lobbyManager` uygular. Rastgelelik ve saat dışarıdan verilir, testler deterministiktir.
  *
- * Akış: olusturuluyor → katilma (3 dk) → havuz_oylama (60 sn) → roll (60 sn) → ban (90 sn)
+ * Akış: olusturuluyor → katilma (3 dk) → havuz_oylama (60 sn) → (otomatik roll) → ban (90 sn)
  *   → pick (90 sn) → bekleniyor (120 sn) → oynaniyor → (sonraki pick | TB) → bitti
  *   - Katılma süresi dolunca: eksik takım hükmen kaybeder; iki takım da eksikse maç iptal.
  *   - Oylama: iki kaptan numara yazar; aynıysa o havuz, farklıysa ikisinden biri rastgele.
  *     Süre dolarsa oy veren tek kaptanın havuzu; kimse oy vermezse seçeneklerden biri rastgele.
- *   - Roll: kaptan önce `!roll` yazar, BanchoBot'un "X rolls N point(s)" sonucu okunur (yalnızca
- *     1–100; `!roll 1000` ile hile yapılamaz). Eşitlikte tekrar. Süre dolarsa eksik roll bot
- *     adına rastgele atılır. Yüksek atan takım ilk seçimi yapar.
- *   - Ban/pick (kurallar `draftRules.js`): sırası gelen kaptan `ban NM2` / `pick HD1` yazar;
- *     süre dolarsa ban atlanır, pick'te kalanlardan biri rastgele seçilir. Lumia mapi ve modu
+ *   - Roll: iki kaptan adına Lumia atar (1–100, eşitlikte yeniden). Yüksek gelen takım ilk
+ *     seçimi yapar.
+ *   - Ban/pick (kurallar `draftRules.js`): sırası gelen kaptan yalnızca map kodunu yazar (`NM2`);
+ *     ban aşamasındaysa banlanır, pick aşamasındaysa seçilir. Süre dolarsa ban atlanır, pick'te
+ *     kalanlardan biri rastgele seçilir. Lumia mapi ve modu
  *     koyar; herkes hazır olunca veya 120 sn sonra başlatır.
  *   - Skor yalnızca BanchoBot'un "X finished playing (Score: N, …)" satırlarından okunur;
  *     her mapten sonra lobiye `a (1) - b (0)` yazılır. 4 map alan kazanır, ELO otomatik işlenir.
- *   - Maç sırasında lobiden çıkan oyuncu 3 dk içinde dönmezse takımı hükmen kaybeder.
- *   - Lobide yalnızca maçtaki kaptanların numarası/roll'u/ban-pick'i sayılır.
+ *   - Lobiden her çıkışta lobiye kalan süre yazılır; maç sırasında çıkan oyuncu 3 dk içinde
+ *     dönmezse takımı hükmen kaybeder.
+ *   - Lobide yalnızca maçtaki kaptanların numarası ve ban-pick'i sayılır.
+ *   - osu! sohbetinde satır sonu yoktur: alt alta listeler satır başına bir mesajdır.
  */
 import { userKey } from './banchoParser.js';
 import {
@@ -29,6 +31,7 @@ import {
   modsFor,
   parseDraftCommand,
   pickOptions,
+  slotLines,
   slotList,
   teamTotals,
 } from './draftRules.js';
@@ -36,7 +39,6 @@ import { nearestPools } from './mapPoolService.js';
 
 export const JOIN_TIMEOUT_MS = 3 * 60_000;
 export const VOTE_TIMEOUT_MS = 60_000;
-export const ROLL_TIMEOUT_MS = 60_000;
 export const DRAFT_TIMEOUT_MS = 90_000;
 export const READY_TIMEOUT_MS = 120_000;
 export const REJOIN_TIMEOUT_MS = 3 * 60_000;
@@ -52,7 +54,7 @@ export const ROLL_MAX = 100;
 export const TEAM_COLORS = Object.freeze({ 1: 'red', 2: 'blue' });
 
 /**
- * @typedef {'olusturuluyor' | 'katilma' | 'havuz_oylama' | 'roll' | 'ban' | 'pick'
+ * @typedef {'olusturuluyor' | 'katilma' | 'havuz_oylama' | 'ban' | 'pick'
  *   | 'bekleniyor' | 'oynaniyor' | 'bitti'} LobbyPhase
  *
  * @typedef {object} LobbyPlayer
@@ -60,8 +62,9 @@ export const TEAM_COLORS = Object.freeze({ 1: 'red', 2: 'blue' });
  * @property {string} name osu! adı (lobide gösterilen)
  * @property {string} key Karşılaştırma anahtarı (`userKey`)
  * @property {1 | 2} team
- * @property {boolean} captain Takımın en yüksek ELO'lu oyuncusu (oy verir, roll atar)
+ * @property {boolean} captain Takımın en yüksek ELO'lu oyuncusu (oy verir, ban/pick yapar)
  * @property {boolean} joined
+ * @property {number | null} leaveDeadline Maç sırasında çıktıysa dönmesi gereken an (ms)
  *
  * @typedef {{ id: number, name: string, elo: number, maps: import('./draftRules.js').DraftMap[] }} PoolChoice
  *
@@ -82,7 +85,6 @@ export const TEAM_COLORS = Object.freeze({ 1: 'red', 2: 'blue' });
  * @property {{ 1: number | null, 2: number | null }} votes Seçenek sırası (0'dan)
  * @property {PoolChoice | null} pool Seçilen havuz
  * @property {{ 1: number | null, 2: number | null }} rolls
- * @property {{ 1: boolean, 2: boolean }} rollRequested Kaptan `!roll` yazdı mı
  * @property {1 | 2 | null} firstPickTeam
  * @property {{ team: 1 | 2, slot: string | null }[]} bans slot null: süre doldu, ban atlandı
  * @property {(1 | 2)[]} banQueue Ban sırası bekleyen takımlar
@@ -93,6 +95,7 @@ export const TEAM_COLORS = Object.freeze({ 1: 'red', 2: 'blue' });
  * @property {Record<string, number>} mapScores Oynanan mapte userKey → skor
  * @property {boolean} settling Map bitti, geç skor satırları bekleniyor
  * @property {number} timerToken Son kurulan zamanlayıcının kimliği (eskiler yok sayılır)
+ * @property {number | null} joinDeadline Katılma süresinin bittiği an (ms)
  * @property {number} leaveToken Lobiden çıkan oyuncu zamanlayıcısı (dönünce geçersiz)
  * @property {string | null} note Son olayın kısa açıklaması (Discord mesajı için)
  *
@@ -147,6 +150,7 @@ export function createLobbyState({ match, pools, loadMaps = () => [] }) {
       team: p.team,
       captain,
       joined: false,
+      leaveDeadline: null,
     };
   });
   const matchElo = Math.round(
@@ -168,7 +172,6 @@ export function createLobbyState({ match, pools, loadMaps = () => [] }) {
     votes: { 1: null, 2: null },
     pool: null,
     rolls: { 1: null, 2: null },
-    rollRequested: { 1: false, 2: false },
     firstPickTeam: null,
     bans: [],
     banQueue: [],
@@ -179,6 +182,7 @@ export function createLobbyState({ match, pools, loadMaps = () => [] }) {
     mapScores: {},
     settling: false,
     timerToken: 0,
+    joinDeadline: null,
     leaveToken: 0,
     note: null,
   };
@@ -207,6 +211,19 @@ const playerByName = (s, name) => s.players.find((p) => p.key === userKey(name))
 /** Takımın tüm oyuncuları lobide mi? */
 const teamPresent = (s, team) => s.players.filter((p) => p.team === team).every((p) => p.joined);
 
+/** Alt alta yazılacak satırlar: osu! sohbetinde satır sonu olmadığı için her satır ayrı mesaj. */
+const sayLines = (actions, lines) => {
+  for (const text of lines) actions.push({ type: 'say', text });
+};
+
+/** 180000 → `3 dakika`, 130000 → `2 dakika 10 saniye`. */
+function formatDuration(ms) {
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return [minutes && `${minutes} dakika`, seconds && `${seconds} saniye`].filter(Boolean).join(' ');
+}
+
 /** Yeni zamanlayıcı: eski zamanlayıcıların olayları artık yok sayılır. */
 function withTimer(s, ms, actions) {
   const token = s.timerToken + 1;
@@ -214,25 +231,19 @@ function withTimer(s, ms, actions) {
   return { ...s, timerToken: token };
 }
 
-/** Oylamaya veya (havuz yoksa / tek havuzsa) doğrudan roll'a geçer. */
-function startVoting(s, actions) {
+/** Oylamaya geçer; tek havuz varsa doğrudan roll, havuz yoksa iptal (`startDraft`). */
+function startVoting(s, random, actions) {
   if (s.choices.length <= 1) {
-    const pool = s.choices[0] ?? null;
-    actions.push({
-      type: 'say',
-      text: pool
-        ? `Herkes geldi. Havuz: ${pool.name} (ELO ${pool.elo}).`
-        : 'Herkes geldi. Bu sunucuda havuz yok; mapleri kendiniz seçin.',
-    });
-    if (pool) actions.push({ type: 'persistPool', poolId: pool.id });
-    return startRoll({ ...s, pool, note: pool ? 'Tek havuz seçildi' : 'Havuz yok' }, actions);
+    const pool = s.choices[0];
+    if (!pool) return startDraft(s, actions);
+    actions.push({ type: 'say', text: `Herkes geldi. Havuz: ${pool.name} (ELO ${pool.elo}).` });
+    actions.push({ type: 'persistPool', poolId: pool.id });
+    return autoRoll({ ...s, pool }, random, actions);
   }
-  actions.push({
-    type: 'say',
-    text: `Herkes geldi. Kaptanlar havuz numarası yazsın (${VOTE_TIMEOUT_MS / 1000} sn): ${s.choices
-      .map((p, i) => `${i + 1}) ${p.name} [${p.elo}]`)
-      .join(' · ')}`,
-  });
+  sayLines(actions, [
+    `Herkes geldi. Kaptanlar havuz numarası yazsın (${VOTE_TIMEOUT_MS / 1000} sn):`,
+    ...s.choices.map((p, i) => `${i + 1}) ${p.name} [${p.elo}]`),
+  ]);
   actions.push({ type: 'publish' });
   return withTimer(
     { ...s, phase: 'havuz_oylama', note: 'Havuz oylaması' },
@@ -267,44 +278,23 @@ function finishVoting(s, random, actions) {
   const pool = s.choices[index];
   actions.push({ type: 'say', text: `Havuz: ${pool.name} (${how}).` });
   actions.push({ type: 'persistPool', poolId: pool.id });
-  return startRoll({ ...s, pool, note: `Havuz seçildi: ${how}` }, actions);
+  return autoRoll({ ...s, pool }, random, actions);
 }
 
-function startRoll(s, actions) {
-  actions.push({
-    type: 'say',
-    text: `Kaptanlar !roll yazsın (${ROLL_TIMEOUT_MS / 1000} sn). Yüksek atan ilk seçimi yapar.`,
-  });
-  actions.push({ type: 'publish' });
-  return withTimer(
-    {
-      ...s,
-      phase: 'roll',
-      rolls: { 1: null, 2: null },
-      rollRequested: { 1: false, 2: false },
-    },
-    ROLL_TIMEOUT_MS,
-    actions,
-  );
-}
-
-/** İki roll da varsa sonuçlandırır; eşitlikte yeniden roll ister. */
-function settleRolls(s, actions) {
-  const r1 = s.rolls[1];
-  const r2 = s.rolls[2];
-  if (r1 === null || r2 === null) return s;
-  if (r1 === r2) {
-    actions.push({ type: 'say', text: `Berabere (${r1}). Kaptanlar tekrar !roll yazsın.` });
-    return startRoll({ ...s, note: `Roll berabere (${r1})` }, actions);
-  }
+/** Roll'u iki kaptan adına Lumia atar (eşitlikte yeniden); yüksek gelen ilk seçimi yapar. */
+function autoRoll(s, random, actions) {
+  const r1 = randomRoll(random);
+  let r2 = randomRoll(random);
+  for (let i = 0; r1 === r2 && i < 10; i += 1) r2 = randomRoll(random);
+  // Bozuk/sabit rastgele kaynakta sonsuz döngü olmasın: hâlâ eşitse bir sonraki sayı.
+  if (r1 === r2) r2 = (r1 % ROLL_MAX) + 1;
   const firstPickTeam = r1 > r2 ? 1 : 2;
-  const winner = s.players.find((p) => p.team === firstPickTeam && p.captain);
   actions.push({ type: 'persistRolls', team1Roll: r1, team2Roll: r2, firstPickTeam });
-  actions.push({
-    type: 'say',
-    text: `Roll: ${r1} - ${r2}. İlk seçimi ${winner.name} yapar.`,
-  });
-  return startDraft({ ...s, firstPickTeam, note: 'Roll tamamlandı' }, actions);
+  sayLines(actions, [
+    `Roll (Lumia attı): ${captainOf(s, 1).name} ${r1} - ${r2} ${captainOf(s, 2).name}`,
+    `İlk seçimi ${captainOf(s, firstPickTeam).name} yapar.`,
+  ]);
+  return startDraft({ ...s, rolls: { 1: r1, 2: r2 }, firstPickTeam }, actions);
 }
 
 /** Havuzun mapleri (seçilmiş havuz yoksa boş). */
@@ -353,10 +343,10 @@ function nextBan(s, actions) {
   const [team, ...rest] = s.banQueue;
   if (team === undefined) return nextPick(s, actions, s.firstPickTeam);
   const options = banOptions(poolMaps(s), bannedSlots(s));
-  actions.push({
-    type: 'say',
-    text: `${captainOf(s, team).name} ban yazsın (${DRAFT_TIMEOUT_MS / 1000} sn), ör. ban ${options[0].slot}. Seçenekler: ${slotList(options)}`,
-  });
+  sayLines(actions, [
+    `BAN sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Banlanacak mapi yaz, ör. ${options[0].slot}`,
+    ...slotLines(options),
+  ]);
   actions.push({ type: 'publish' });
   return withTimer(
     { ...s, phase: 'ban', turn: team, banQueue: rest, note: `${teamName(s, team)} banlıyor` },
@@ -373,10 +363,10 @@ function nextPick(s, actions, team) {
     return startMap({ ...s, turn: null }, actions, { ...tb, pickedBy: null });
   }
   const options = pickOptions(poolMaps(s), bannedSlots(s), pickedSlots(s));
-  actions.push({
-    type: 'say',
-    text: `${captainOf(s, team).name} pick yazsın (${DRAFT_TIMEOUT_MS / 1000} sn), ör. pick ${options[0].slot}. Seçenekler: ${slotList(options)}`,
-  });
+  sayLines(actions, [
+    `PICK sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Oynanacak mapi yaz, ör. ${options[0].slot}`,
+    ...slotLines(options),
+  ]);
   actions.push({ type: 'publish' });
   return withTimer(
     { ...s, phase: 'pick', turn: team, note: `${teamName(s, team)} seçiyor` },
@@ -439,23 +429,34 @@ function settleMap(s, actions) {
   return nextPick(next, actions, other(map.pickedBy ?? s.firstPickTeam));
 }
 
-/** Oyuncu çıktı/döndü: maç başladıktan sonra çıkan takıma 3 dk dönme süresi. */
-const LIVE_PHASES = new Set(['havuz_oylama', 'roll', 'ban', 'pick', 'bekleniyor', 'oynaniyor']);
+/** Bu aşamalarda lobiden çıkan oyuncunun dönmek için 3 dakikası vardır. */
+const LIVE_PHASES = new Set(['havuz_oylama', 'ban', 'pick', 'bekleniyor', 'oynaniyor']);
 
-function leaveTimedOut(s, actions) {
-  const absent1 = !teamPresent(s, 1);
-  const absent2 = !teamPresent(s, 2);
-  if (!absent1 && !absent2) return s;
-  if (absent1 && absent2) {
+/**
+ * Lobide olmayan oyuncuların süresini değerlendirir (çıkış, dönüş ve zamanlayıcıda çağrılır).
+ * Her oyuncunun süresi kendi çıkışından başlar. Süresi dolan takım, rakip lobideyse hükmen
+ * kaybeder; rakip de dışarıdaysa onun süresi beklenir, o da dolarsa maç iptal edilir.
+ */
+function resolveAbsence(s, now, actions) {
+  const absent = s.players.filter((p) => !p.joined);
+  if (absent.length === 0) return { ...s, leaveToken: s.leaveToken + 1 };
+  const expired = (team) => absent.some((p) => p.team === team && p.leaveDeadline <= now);
+  const loser = [1, 2].find((team) => expired(team) && teamPresent(s, other(team)));
+  if (loser === undefined && !(expired(1) && expired(2))) {
+    const next = Math.min(...absent.map((p) => p.leaveDeadline).filter((at) => at > now));
+    const token = s.leaveToken + 1;
+    actions.push({ type: 'timer', kind: 'leave', ms: next - now, token });
+    return { ...s, leaveToken: token };
+  }
+  if (loser === undefined) {
     actions.push({ type: 'say', text: 'İki taraf da lobiye dönmedi; maç iptal (ELO değişmez).' });
     actions.push({ type: 'cancel', reason: 'İki taraf da maç sırasında lobiden çıkıp dönmedi.' });
   } else {
-    const winnerTeam = absent1 ? 2 : 1;
     actions.push({
       type: 'say',
-      text: `${teamName(s, other(winnerTeam))} ${REJOIN_TIMEOUT_MS / 60_000} dakika içinde dönmedi; ${teamName(s, winnerTeam)} hükmen kazandı.`,
+      text: `${teamName(s, loser)} ${formatDuration(REJOIN_TIMEOUT_MS)} içinde dönmedi, hükmen mağlup. Kazanan: ${teamName(s, other(loser))}!`,
     });
-    actions.push({ type: 'forfeit', winnerTeam });
+    actions.push({ type: 'forfeit', winnerTeam: other(loser) });
   }
   actions.push({ type: 'close' }, { type: 'publish' });
   return {
@@ -466,6 +467,25 @@ function leaveTimedOut(s, actions) {
     leaveToken: s.leaveToken + 1,
     note: 'Oyuncu dönmedi',
   };
+}
+
+/** Maçtaki bir oyuncu lobiden çıktı: hangi aşamada olursa olsun lobiye kalan süre yazılır. */
+function playerLeft(s, player, now, actions) {
+  const live = LIVE_PHASES.has(s.phase);
+  const deadline = live ? now + REJOIN_TIMEOUT_MS : s.joinDeadline;
+  const next = {
+    ...s,
+    players: s.players.map((p) =>
+      p === player ? { ...p, joined: false, leaveDeadline: live ? deadline : null } : p,
+    ),
+  };
+  const who = s.mode === '2v2' ? 'takımı hükmen' : 'hükmen';
+  actions.push({
+    type: 'say',
+    text: `${player.name} lobiden çıktı; ${formatDuration(deadline - now)} içinde dönmezse ${who} mağlup sayılacak.`,
+  });
+  actions.push({ type: 'publish' });
+  return live ? resolveAbsence(next, now, actions) : next;
 }
 
 /** Katılma süresi doldu: hükmen veya iptal. */
@@ -501,9 +521,10 @@ function applyDraft(s, actions, map) {
  * @param {LobbyState} state
  * @param {LobbyEvent} event
  * @param {() => number} [random] 0 ≤ x < 1
+ * @param {number} [now] Şu an (ms)
  * @returns {{ state: LobbyState, actions: LobbyAction[] }}
  */
-export function step(state, event, random = Math.random) {
+export function step(state, event, random = Math.random, now = Date.now()) {
   /** @type {LobbyAction[]} */
   const actions = [];
   let s = state;
@@ -519,11 +540,17 @@ export function step(state, event, random = Math.random) {
       for (const p of s.players) actions.push({ type: 'say', text: `!mp invite ${p.key}` });
       actions.push({
         type: 'say',
-        text: `Lumia maç #${s.matchId}: ${JOIN_TIMEOUT_MS / 60_000} dakika içinde lobiye katılın; gelmeyen taraf hükmen kaybeder.`,
+        text: `Lumia maç #${s.matchId}: ${JOIN_TIMEOUT_MS / 60_000} dakika içinde lobiye katılın; gelmeyen taraf hükmen mağlup sayılır.`,
       });
       actions.push({ type: 'publish' });
       s = withTimer(
-        { ...s, phase: 'katilma', lobbyId: event.lobbyId, note: 'Oyuncular bekleniyor' },
+        {
+          ...s,
+          phase: 'katilma',
+          lobbyId: event.lobbyId,
+          joinDeadline: now + JOIN_TIMEOUT_MS,
+          note: 'Oyuncular bekleniyor',
+        },
         JOIN_TIMEOUT_MS,
         actions,
       );
@@ -542,37 +569,29 @@ export function step(state, event, random = Math.random) {
       if ((b.type === 'joined' || b.type === 'left') && s.phase !== 'olusturuluyor') {
         const player = playerByName(s, b.name);
         if (!player) break; // maçta olmayan biri: yok sayılır
-        const joined = b.type === 'joined';
-        const wasEveryone = s.players.every((p) => p.joined);
-        s = {
-          ...s,
-          players: s.players.map((p) => (p === player ? { ...p, joined } : p)),
-        };
-        const everyone = s.players.every((p) => p.joined);
-        if (!joined) {
-          if (LIVE_PHASES.has(s.phase) && wasEveryone) {
-            // İlk çıkan için 3 dk; dönmezse leaveTimedOut. Başka biri de çıkarsa süre aynı kalır.
-            const token = s.leaveToken + 1;
-            actions.push({ type: 'timer', kind: 'leave', ms: REJOIN_TIMEOUT_MS, token });
-            actions.push({
-              type: 'say',
-              text: `${player.name} lobiden çıktı; ${REJOIN_TIMEOUT_MS / 60_000} dakika içinde dönmezse takımı hükmen kaybeder.`,
-            });
-            actions.push({ type: 'publish' });
-            s = { ...s, leaveToken: token };
-          }
+        if (b.type === 'left') {
+          if (player.joined) s = playerLeft(s, player, now, actions);
           break;
         }
+        const returned = !player.joined;
+        s = {
+          ...s,
+          players: s.players.map((p) =>
+            p === player ? { ...p, joined: true, leaveDeadline: null } : p,
+          ),
+        };
         if (s.mode === '2v2') {
           actions.push({ type: 'say', text: `!mp team ${player.key} ${TEAM_COLORS[player.team]}` });
         }
+        const missing = s.players.filter((p) => !p.joined).map((p) => p.name);
         if (s.phase === 'katilma') {
           actions.push({ type: 'publish' });
-          if (everyone) s = startVoting(s, actions);
-        } else if (LIVE_PHASES.has(s.phase) && everyone && !wasEveryone) {
-          actions.push({ type: 'say', text: `${player.name} döndü, devam.` });
+          if (missing.length === 0) s = startVoting(s, random, actions);
+        } else if (LIVE_PHASES.has(s.phase) && returned) {
+          const status = missing.length === 0 ? 'devam' : `beklenen: ${missing.join(', ')}`;
+          actions.push({ type: 'say', text: `${player.name} döndü, ${status}.` });
           actions.push({ type: 'publish' });
-          s = { ...s, leaveToken: s.leaveToken + 1 };
+          s = resolveAbsence(s, now, actions);
         }
         break;
       }
@@ -606,17 +625,6 @@ export function step(state, event, random = Math.random) {
         s = startMap(s, actions, s.current);
         break;
       }
-      if (b.type === 'roll' && s.phase === 'roll') {
-        const player = playerByName(s, b.name);
-        if (!player?.captain) break;
-        const team = player.team;
-        // Yalnızca kaptanın kendi `!roll` (1–100) isteğinin sonucu; ilk roll sayılır.
-        if (!s.rollRequested[team] || s.rolls[team] !== null) break;
-        if (!Number.isInteger(b.value) || b.value < 1 || b.value > ROLL_MAX) break;
-        s = { ...s, rolls: { ...s.rolls, [team]: b.value } };
-        actions.push({ type: 'publish' });
-        s = settleRolls(s, actions);
-      }
       break;
     }
 
@@ -631,13 +639,14 @@ export function step(state, event, random = Math.random) {
         s = { ...s, votes: { ...s.votes, [player.team]: index } };
         actions.push({ type: 'publish' });
         if (s.votes[1] !== null && s.votes[2] !== null) s = finishVoting(s, random, actions);
-      } else if (s.phase === 'roll' && /^!roll(?:\s+100)?$/i.test(text)) {
-        s = { ...s, rollRequested: { ...s.rollRequested, [player.team]: true } };
       } else if ((s.phase === 'ban' || s.phase === 'pick') && player.team === s.turn) {
         const command = parseDraftCommand(text);
         if (!command) break;
-        if (command.kind !== s.phase) {
-          actions.push({ type: 'say', text: `Şu an ${s.phase} sırası: ör. ${s.phase} NM1` });
+        if (command.kind && command.kind !== s.phase) {
+          actions.push({
+            type: 'say',
+            text: `Şu an ${s.phase} sırası; yalnızca mapi yaz, ör. NM1`,
+          });
           break;
         }
         const options =
@@ -659,7 +668,7 @@ export function step(state, event, random = Math.random) {
 
     case 'timeout': {
       if (event.kind === 'leave') {
-        if (event.token === s.leaveToken) s = leaveTimedOut(s, actions);
+        if (event.token === s.leaveToken) s = resolveAbsence(s, now, actions);
         break;
       }
       if (event.token !== s.timerToken) break; // eski zamanlayıcı
@@ -685,22 +694,6 @@ export function step(state, event, random = Math.random) {
         s = joinTimedOut(s, actions);
       } else if (s.phase === 'havuz_oylama') {
         s = finishVoting(s, random, actions);
-      } else if (s.phase === 'roll') {
-        const rolls = { ...s.rolls };
-        const missing = /** @type {(1 | 2)[]} */ ([1, 2]).filter((team) => rolls[team] === null);
-        for (const team of missing) rolls[team] = randomRoll(random);
-        // Süre dolduysa eşitlikte bekleme olmaz: farklı çıkana kadar bot adına yeniden atılır
-        // (oyuncunun kendi attığı roll değişmez).
-        for (let i = 0; rolls[1] === rolls[2] && i < 10; i += 1) {
-          rolls[missing.at(-1)] = randomRoll(random);
-        }
-        // Bozuk/sabit rastgele kaynakta sonsuz döngü olmasın: hâlâ eşitse bir sonraki sayı.
-        if (rolls[1] === rolls[2]) rolls[missing.at(-1)] = (rolls[1] % ROLL_MAX) + 1;
-        for (const team of missing) {
-          const captain = s.players.find((p) => p.team === team && p.captain);
-          actions.push({ type: 'say', text: `${captain.name} adına Lumia attı: ${rolls[team]}` });
-        }
-        s = settleRolls({ ...s, rolls }, actions);
       }
       break;
     }

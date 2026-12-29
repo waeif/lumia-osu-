@@ -77,14 +77,13 @@ const loadMaps = (poolId) => mapsOf(poolId);
 const bancho = (event) => ({ type: 'bancho', event });
 const joined = (name, slot = 1) => bancho({ type: 'joined', name, slot, team: null });
 const chat = (from, text) => ({ type: 'chat', from, text });
-const roll = (name, value) => bancho({ type: 'roll', name, value });
 
 /** Olayları sırayla uygular; tüm eylemleri toplar. */
-function run(state, events, random = never) {
+function run(state, events, random = never, now = 0) {
   const actions = [];
   let s = state;
   for (const event of events) {
-    const out = step(s, typeof event === 'function' ? event(s) : event, random);
+    const out = step(s, typeof event === 'function' ? event(s) : event, random, now);
     s = out.state;
     actions.push(...out.actions);
   }
@@ -150,16 +149,22 @@ describe('lobi açılışı ve katılma', () => {
     expect(state.phase).toBe('katilma');
   });
 
-  it('herkes gelince oylama başlar; seçenekler lobiye yazılır', () => {
+  it('herkes gelince oylama başlar; seçenekler alt alta (her havuz ayrı satır) yazılır', () => {
     const { state, actions } = run(createLobbyState({ match: match1v1, pools: POOLS }), [
       { type: 'created', lobbyId: 1 },
       joined('Cool Player'),
       joined('oyuncu2', 2),
     ]);
     expect(state.phase).toBe('havuz_oylama');
-    expect(says(actions).at(-1)).toBe(
-      'Herkes geldi. Kaptanlar havuz numarası yazsın (60 sn): 1) Orta [1050] · 2) Kolay [800] · 3) Zor [1300] · 4) Çok zor [1600] · 5) Başlangıç [400] · 6) Uzman [2000]',
-    );
+    expect(says(actions).slice(-7)).toEqual([
+      'Herkes geldi. Kaptanlar havuz numarası yazsın (60 sn):',
+      '1) Orta [1050]',
+      '2) Kolay [800]',
+      '3) Zor [1300]',
+      '4) Çok zor [1600]',
+      '5) Başlangıç [400]',
+      '6) Uzman [2000]',
+    ]);
   });
 
   it('3 dk dolunca gelmeyen taraf hükmen kaybeder; lobi kapanır', () => {
@@ -208,31 +213,37 @@ describe('lobi açılışı ve katılma', () => {
 });
 
 /** Herkesin katıldığı, oylamadaki durum. */
-const voting = (match = match1v1, pools = POOLS, maps = loadMaps) =>
-  run(createLobbyState({ match, pools, loadMaps: maps }), [
-    { type: 'created', lobbyId: 1 },
-    ...match.players.map((p) => joined(p.osuUsername)),
-  ]).state;
+const voting = (match = match1v1, pools = POOLS, maps = loadMaps, random = never) =>
+  run(
+    createLobbyState({ match, pools, loadMaps: maps }),
+    [{ type: 'created', lobbyId: 1 }, ...match.players.map((p) => joined(p.osuUsername))],
+    random,
+  ).state;
+
+/** Lumia'nın atacağı roll'lar: 1. takım 42, 2. takım 87 → ilk pick 2. takımda. */
+const ROLLS = [0.41, 0.86];
 
 describe('havuz oylaması (kabul kriteri)', () => {
   it('iki kaptan aynı numarayı yazarsa o havuz (rastgele kullanılmaz)', () => {
     const { state, actions } = run(
       voting(),
       [chat('Cool_Player', '2'), chat('oyuncu2', ' 2 ')],
-      never,
+      seq(...ROLLS), // yalnızca roll için
     );
     expect(state.pool).toMatchObject({ id: 1, name: 'Kolay', elo: 800 });
     expect(state.pool.maps).toHaveLength(SLOTS.length);
     expect(actions).toContainEqual({ type: 'persistPool', poolId: 1 });
-    expect(state.phase).toBe('roll');
+    expect(state.phase).toBe('ban');
   });
 
   it('farklı numaralar: ikisinden biri rastgele (0 → ilk kaptanınki, 0.99 → ikincininki)', () => {
     expect(
-      run(voting(), [chat('Cool_Player', '1'), chat('oyuncu2', '2')], seq(0.1)).state.pool.id,
+      run(voting(), [chat('Cool_Player', '1'), chat('oyuncu2', '2')], seq(0.1, ...ROLLS)).state.pool
+        .id,
     ).toBe(2);
     expect(
-      run(voting(), [chat('Cool_Player', '1'), chat('oyuncu2', '2')], seq(0.9)).state.pool.id,
+      run(voting(), [chat('Cool_Player', '1'), chat('oyuncu2', '2')], seq(0.9, ...ROLLS)).state.pool
+        .id,
     ).toBe(1);
   });
 
@@ -255,14 +266,14 @@ describe('havuz oylaması (kabul kriteri)', () => {
   });
 
   it('süre dolarsa tek oy verenin havuzu; kimse vermezse rastgele', () => {
-    expect(run(voting(), [chat('oyuncu2', '2'), timeout], never).state.pool.id).toBe(1);
-    expect(run(voting(), [timeout], seq(0.99)).state.pool.id).toBe(7);
+    expect(run(voting(), [chat('oyuncu2', '2'), timeout], seq(...ROLLS)).state.pool.id).toBe(1);
+    expect(run(voting(), [timeout], seq(0.99, ...ROLLS)).state.pool.id).toBe(7);
   });
 
-  it('havuz yoksa veya tek havuz varsa oylama atlanır', () => {
-    expect(voting(match1v1, []).phase).toBe('roll');
-    const single = voting(match1v1, [POOLS[0]]);
-    expect(single).toMatchObject({ phase: 'roll', pool: POOLS[0] });
+  it('tek havuz varsa oylama atlanır; havuz yoksa maç iptal', () => {
+    expect(voting(match1v1, []).phase).toBe('bitti');
+    const single = voting(match1v1, [POOLS[0]], loadMaps, seq(...ROLLS));
+    expect(single).toMatchObject({ phase: 'ban', pool: POOLS[0], rolls: { 1: 42, 2: 87 } });
   });
 
   it('resolveVote kuralı', () => {
@@ -275,16 +286,17 @@ describe('havuz oylaması (kabul kriteri)', () => {
   });
 });
 
-const rolling = () => run(voting(), [chat('Cool_Player', '1'), chat('oyuncu2', '1')]).state;
+/** Havuz seçildi, Lumia roll'u attı (42 - 87): önce Cool Player banlar, ilk pick oyuncu2. */
+const drafting = (state = voting(), random = seq(...ROLLS)) =>
+  run(state, [chat('Cool_Player', '1'), chat('oyuncu2', '1')], random).state;
 
-describe('roll (kabul kriteri)', () => {
-  it('kaptanlar !roll yazar, BanchoBot sonucu okunur; yüksek atan ilk seçimi yapar', () => {
-    const { state, actions } = run(rolling(), [
-      chat('Cool_Player', '!roll'),
-      roll('Cool Player', 42),
-      chat('oyuncu2', '!roll 100'),
-      roll('oyuncu2', 87),
-    ]);
+describe('otomatik roll', () => {
+  it('havuz seçilince Lumia iki taraf adına atar; yüksek gelen ilk seçimi yapar', () => {
+    const { state, actions } = run(
+      voting(),
+      [chat('Cool_Player', '1'), chat('oyuncu2', '1')],
+      seq(...ROLLS),
+    );
     // Roll'u kaybeden (1. oyuncu) önce banlar.
     expect(state).toMatchObject({
       phase: 'ban',
@@ -298,57 +310,30 @@ describe('roll (kabul kriteri)', () => {
       team2Roll: 87,
       firstPickTeam: 2,
     });
-    expect(says(actions)).toContain('Roll: 42 - 87. İlk seçimi oyuncu2 yapar.');
-    expect(says(actions).at(-1)).toMatch(/^Cool Player ban yazsın \(90 sn\)/);
-  });
-
-  it('eşitlikte tekrar istenir', () => {
-    const { state, actions } = run(rolling(), [
-      chat('Cool_Player', '!roll'),
-      roll('Cool Player', 50),
-      chat('oyuncu2', '!roll'),
-      roll('oyuncu2', 50),
+    expect(says(actions).slice(1)).toEqual([
+      'Roll (Lumia attı): Cool Player 42 - 87 oyuncu2',
+      'İlk seçimi oyuncu2 yapar.',
+      'BAN sırası: Cool Player (90 sn). Banlanacak mapi yaz, ör. NM1',
+      'NM1, NM2, NM3, NM4, NM5',
+      'HD1, HD2',
+      'HR1, HR2',
+      'DT1, DT2',
+      'FM1',
     ]);
-    expect(state).toMatchObject({ phase: 'roll', rolls: { 1: null, 2: null } });
-    expect(says(actions)).toContain('Berabere (50). Kaptanlar tekrar !roll yazsın.');
-    const again = run(state, [
-      chat('Cool_Player', '!roll'),
-      roll('Cool Player', 3),
-      chat('oyuncu2', '!roll'),
-      roll('oyuncu2', 2),
-    ]).state;
-    expect(again).toMatchObject({ phase: 'ban', turn: 2, firstPickTeam: 1 });
   });
 
-  it('hile yok: !roll yazmadan, !roll 1000 ile, ikinci kez veya başkası attığında sayılmaz', () => {
-    const { state } = run(rolling(), [
-      roll('Cool Player', 99), // !roll yazmadı
-      chat('Cool_Player', '!roll 1000'),
-      roll('Cool Player', 900),
+  it('eşitlikte yeniden atar; sabit rastgele kaynakta da takılmaz', () => {
+    expect(drafting(voting(), seq(0.5, 0.5, 0.1)).rolls).toEqual({ 1: 51, 2: 11 });
+    expect(drafting(voting(), () => 0.999).rolls).toEqual({ 1: 100, 2: 1 });
+  });
+
+  it('oyuncuların !roll yazması bir şey değiştirmez', () => {
+    const { state, actions } = run(drafting(), [
       chat('Cool_Player', '!roll'),
-      roll('Cool Player', 150), // 100 üstü
-      roll('Cool Player', 10),
-      roll('Cool Player', 95), // ikinci roll
-      chat('yabanci', '!roll'),
-      roll('yabanci', 100),
+      bancho({ type: 'roll', name: 'Cool Player', value: 100 }),
     ]);
-    expect(state.rolls).toEqual({ 1: 10, 2: null });
-  });
-
-  it('süre dolarsa eksik roll bot adına rastgele; oyuncunun roll’u korunur', () => {
-    const { state, actions } = run(
-      rolling(),
-      [chat('oyuncu2', '!roll'), roll('oyuncu2', 30), timeout],
-      seq(0.295, 0.8),
-    ); // ilk deneme 30 (eşit) → yeniden: 81
-    expect(state.rolls).toEqual({ 1: 81, 2: 30 });
-    expect(state.firstPickTeam).toBe(1);
-    expect(says(actions)).toContain('Cool Player adına Lumia attı: 81');
-  });
-
-  it('kimse atmazsa ikisi de bot adına', () => {
-    const { state } = run(rolling(), [timeout], seq(0.5, 0.1));
-    expect(state).toMatchObject({ phase: 'ban', rolls: { 1: 51, 2: 11 }, firstPickTeam: 1 });
+    expect(state.rolls).toEqual({ 1: 42, 2: 87 });
+    expect(actions).toEqual([]);
   });
 });
 
@@ -367,20 +352,11 @@ describe('lobi kapanması', () => {
 
 // ─── Faz 9: ban / pick / skor ─────────────────────────────────────────────────────────────
 
-/** Roll bitti: Cool Player 42, oyuncu2 87 → ilk pick oyuncu2, önce Cool Player banlar. */
-const drafting = (base = rolling()) =>
-  run(base, [
-    chat('Cool_Player', '!roll'),
-    roll('Cool Player', 42),
-    chat('oyuncu2', '!roll'),
-    roll('oyuncu2', 87),
-  ]).state;
-
 const leaveTimeout = (s) => ({ type: 'timeout', token: s.leaveToken, kind: 'leave' });
 
 /** Sırası gelen pick'i yapar ve mapi oynatır; skorlar BanchoBot satırlarıyla gelir. */
 const playMap = (picker, slot, scores) => [
-  chat(picker, `pick ${slot}`),
+  chat(picker, `${slot}`),
   bancho({ type: 'allReady' }),
   bancho({ type: 'matchStarted' }),
   ...Object.entries(scores).map(([name, score]) =>
@@ -391,15 +367,14 @@ const playMap = (picker, slot, scores) => [
 ];
 const P1_WINS = { 'Cool Player': 700_000, oyuncu2: 500_000 };
 const P2_WINS = { 'Cool Player': 400_000, oyuncu2: 800_000 };
-const banned = () =>
-  run(drafting(), [chat('Cool_Player', 'ban HD1'), chat('oyuncu2', 'BAN dt1')]).state;
+const banned = () => run(drafting(), [chat('Cool_Player', 'HD1'), chat('oyuncu2', 'dt1')]).state;
 
 describe('ban/pick (Faz 9)', () => {
   it('önce roll’u kaybeden, sonra kazanan banlar; ilk pick kazananda', () => {
     const { state, actions } = run(drafting(), [
-      chat('oyuncu2', 'ban NM1'), // sırası değil: yok sayılır
-      chat('Cool_Player', 'ban HD1'),
-      chat('oyuncu2', 'BAN dt1'),
+      chat('oyuncu2', 'NM1'), // sırası değil: yok sayılır
+      chat('Cool_Player', 'HD1'),
+      chat('oyuncu2', 'dt1'),
     ]);
     expect(state.bans).toEqual([
       { team: 1, slot: 'HD1' },
@@ -407,29 +382,35 @@ describe('ban/pick (Faz 9)', () => {
     ]);
     expect(state).toMatchObject({ phase: 'pick', turn: 2 });
     expect(says(actions)).toContain('Cool Player banladı: HD1');
-    expect(says(actions).at(-1)).toMatch(/^oyuncu2 pick yazsın/);
-    expect(says(actions).at(-1)).not.toMatch(/HD1|DT1|TB/);
+    expect(says(actions).slice(-6)).toEqual([
+      'PICK sırası: oyuncu2 (90 sn). Oynanacak mapi yaz, ör. NM1',
+      'NM1, NM2, NM3, NM4, NM5',
+      'HD2',
+      'HR1, HR2',
+      'DT2',
+      'FM1',
+    ]);
   });
 
   it('banlı, TB veya yanlış komut reddedilir ve nedeni lobiye yazılır', () => {
     const { state, actions } = run(banned(), [
-      chat('oyuncu2', 'pick HD1'),
-      chat('oyuncu2', 'pick TB'),
+      chat('oyuncu2', 'HD1'),
+      chat('oyuncu2', 'TB'),
       chat('oyuncu2', 'ban NM2'),
-      chat('oyuncu2', 'pick NM9'), // tanınmayan: sessizce yok sayılır
+      chat('oyuncu2', 'NM9'), // tanınmayan: sessizce yok sayılır
       chat('oyuncu2', 'merhaba'),
     ]);
     expect(state).toMatchObject({ phase: 'pick', turn: 2 });
     expect(says(actions)).toEqual([
       expect.stringMatching(/^HD1 seçilemez\. Seçenekler: NM1, NM2/),
       expect.stringMatching(/^TB seçilemez/),
-      'Şu an pick sırası: ör. pick NM1',
+      'Şu an pick sırası; yalnızca mapi yaz, ör. NM1',
     ]);
   });
 
   it('pick: Lumia mapi ve modu koyar, hazır olunca başlatır; skoru BanchoBot’tan okur', () => {
     const { state, actions } = run(banned(), [
-      chat('oyuncu2', 'pick hr2'),
+      chat('oyuncu2', 'hr2'),
       bancho({ type: 'allReady' }),
       bancho({ type: 'matchStarted' }),
       bancho({ type: 'playerFinished', name: 'Cool Player', score: 812_345, passed: true }),
@@ -459,7 +440,7 @@ describe('ban/pick (Faz 9)', () => {
 
   it('modlar: NM → NF, DT → DT NF, FM → Freemod', () => {
     const mods = (slot) =>
-      says(run(banned(), [chat('oyuncu2', `pick ${slot}`)]).actions).find((t) =>
+      says(run(banned(), [chat('oyuncu2', `${slot}`)]).actions).find((t) =>
         t.startsWith('!mp mods'),
       );
     expect(mods('NM3')).toBe('!mp mods NF');
@@ -512,7 +493,7 @@ describe('ban/pick (Faz 9)', () => {
   it('süre: ban atlanır; pick’te Lumia rastgele seçer; hazır olunmazsa 120 sn sonra başlar', () => {
     const { state, actions } = run(
       drafting(),
-      [timeout, chat('oyuncu2', 'ban NM1'), timeout, timeout],
+      [timeout, chat('oyuncu2', 'NM1'), timeout, timeout],
       seq(0),
     );
     expect(state.bans).toEqual([
@@ -533,7 +514,7 @@ describe('ban/pick (Faz 9)', () => {
     expect(tie.state.current.slot).toBe('NM1');
 
     const aborted = run(banned(), [
-      chat('oyuncu2', 'pick NM1'),
+      chat('oyuncu2', 'NM1'),
       bancho({ type: 'matchStarted' }),
       bancho({ type: 'aborted' }),
     ]);
@@ -543,11 +524,7 @@ describe('ban/pick (Faz 9)', () => {
 
   it('küçük havuzda (TB dışı 8 mapten az) ban yok; mapler bitince oynanmışlar tekrar seçilir', () => {
     const small = (id) => mapsOf(id, ['NM1', 'NM2', 'HD1']);
-    const base = run(voting(match1v1, POOLS, small), [
-      chat('Cool_Player', '1'),
-      chat('oyuncu2', '1'),
-    ]).state;
-    const s = drafting(base);
+    const s = drafting(voting(match1v1, POOLS, small));
     expect(s).toMatchObject({ phase: 'pick', turn: 2, bans: [] });
     const after = run(s, [
       ...playMap('oyuncu2', 'NM1', P2_WINS),
@@ -555,20 +532,16 @@ describe('ban/pick (Faz 9)', () => {
       ...playMap('oyuncu2', 'HD1', P2_WINS),
     ]);
     expect(after.state).toMatchObject({ phase: 'pick', score: { 1: 0, 2: 3 } });
-    expect(says(after.actions).at(-1)).toMatch(/Seçenekler: NM1, NM2, HD1$/);
+    expect(says(after.actions).slice(-2)).toEqual(['NM1, NM2', 'HD1']);
   });
 
   it('2v2: takım toplamı; skor satırı kaptan takımıyla', () => {
-    const lobby = run(voting(match2v2), [chat('a1', '1'), chat('b1', '1')]).state;
+    const lobby = run(voting(match2v2), [chat('a1', '1'), chat('b1', '1')], seq(...ROLLS)).state;
     const s = run(lobby, [
-      chat('a1', '!roll'),
-      roll('a1', 10),
-      chat('b1', '!roll'),
-      roll('b1', 90),
-      chat('a1', 'ban HD1'),
-      chat('b1', 'ban HD2'),
+      chat('a1', 'HD1'),
+      chat('b1', 'HD2'),
       ...[
-        chat('b1', 'pick NM1'),
+        chat('b1', 'NM1'),
         bancho({ type: 'matchStarted' }),
         bancho({ type: 'playerFinished', name: 'a1', score: 300, passed: true }),
         bancho({ type: 'playerFinished', name: 'a2', score: 300, passed: true }),
@@ -584,33 +557,89 @@ describe('ban/pick (Faz 9)', () => {
   });
 });
 
-describe('maç sırasında lobiden çıkma (Faz 9)', () => {
+describe('lobiden çıkma: her çıkışta uyarı', () => {
+  const left = (name) => bancho({ type: 'left', name });
+  const at = (seconds) => seconds * 1000;
+  const warning = (name, time) =>
+    `${name} lobiden çıktı; ${time} içinde dönmezse hükmen mağlup sayılacak.`;
+
+  it('katılma aşamasında (rakip daha gelmemişken) çıkana kalan süre yazılır', () => {
+    const open = run(createLobbyState({ match: match1v1, pools: POOLS }), [
+      { type: 'created', lobbyId: 1 },
+      joined('Cool Player'),
+    ]).state;
+    const { state, actions } = run(open, [left('Cool Player')], never, at(50));
+    expect(says(actions)).toEqual([warning('Cool Player', '2 dakika 10 saniye')]);
+    expect(state.phase).toBe('katilma');
+    expect(actions.some((a) => a.type === 'timer')).toBe(false); // katılma süresi uzamaz
+  });
+
+  it('art arda her çıkışta yeniden yazılır ve süre baştan başlar', () => {
+    let s = banned();
+    for (const second of [0, 100, 200]) {
+      const out = run(s, [left('Cool Player')], never, at(second));
+      expect(says(out.actions)).toEqual([warning('Cool Player', '3 dakika')]);
+      expect(out.actions).toContainEqual(
+        expect.objectContaining({ type: 'timer', kind: 'leave', ms: 180_000 }),
+      );
+      const back = run(out.state, [joined('Cool Player')], never, at(second + 10));
+      expect(says(back.actions)).toEqual(['Cool Player döndü, devam.']);
+      s = back.state;
+    }
+  });
+
   it('3 dk içinde dönmeyen hükmen kaybeder', () => {
-    const { state, actions } = run(banned(), [bancho({ type: 'left', name: 'Cool Player' })]);
-    expect(actions).toContainEqual({ type: 'timer', kind: 'leave', ms: 180_000, token: 1 });
-    expect(says(actions)).toContain(
-      'Cool Player lobiden çıktı; 3 dakika içinde dönmezse takımı hükmen kaybeder.',
-    );
-    const end = run(state, [leaveTimeout]);
+    const { state } = run(banned(), [left('Cool Player')]);
+    const end = run(state, [leaveTimeout], never, at(180));
+    expect(says(end.actions)).toEqual([
+      'Cool Player 3 dakika içinde dönmedi, hükmen mağlup. Kazanan: oyuncu2!',
+    ]);
     expect(end.actions).toContainEqual({ type: 'forfeit', winnerTeam: 2 });
     expect(end.state.phase).toBe('bitti');
   });
 
   it('dönerse süre iptal olur, maç devam eder', () => {
-    const left = run(banned(), [bancho({ type: 'left', name: 'Cool Player' })]).state;
-    const back = run(left, [joined('Cool Player')]);
-    expect(says(back.actions)).toContain('Cool Player döndü, devam.');
-    const stale = run(back.state, [{ type: 'timeout', token: left.leaveToken, kind: 'leave' }]);
+    const gone = run(banned(), [left('Cool Player')]).state;
+    const back = run(gone, [joined('Cool Player')], never, at(60));
+    const stale = run(
+      back.state,
+      [{ type: 'timeout', token: gone.leaveToken, kind: 'leave' }],
+      never,
+      at(180),
+    );
     expect(stale.actions).toEqual([]);
     expect(stale.state.phase).toBe('pick');
   });
 
-  it('iki taraf da dönmezse maç iptal (ELO değişmez)', () => {
-    const { state } = run(banned(), [
-      bancho({ type: 'left', name: 'Cool Player' }),
-      bancho({ type: 'left', name: 'oyuncu2' }),
-    ]);
-    const end = run(state, [leaveTimeout]);
-    expect(end.actions).toContainEqual(expect.objectContaining({ type: 'cancel' }));
+  it('ikinci çıkana da yazılır ve kendi 3 dakikası verilir', () => {
+    const one = run(banned(), [left('Cool Player')]).state;
+    const two = run(one, [left('oyuncu2')], never, at(170));
+    expect(says(two.actions)).toEqual([warning('oyuncu2', '3 dakika')]);
+    // Cool Player'ın süresi 180. sn'de doldu; oyuncu2'nin süresi (350. sn) beklenir.
+    const wait = run(two.state, [leaveTimeout], never, at(180));
+    expect(wait.state.phase).toBe('pick');
+    expect(wait.actions).toEqual([expect.objectContaining({ type: 'timer', ms: at(170) })]);
+    // oyuncu2 dönerse Cool Player hükmen kaybeder; dönmezse maç iptal.
+    const back = run(wait.state, [joined('oyuncu2')], never, at(200));
+    expect(back.actions).toContainEqual({ type: 'forfeit', winnerTeam: 2 });
+    const none = run(wait.state, [leaveTimeout], never, at(350));
+    expect(none.actions).toContainEqual(expect.objectContaining({ type: 'cancel' }));
+    expect(none.actions.some((a) => a.type === 'forfeit')).toBe(false);
+  });
+
+  it('2v2: takım adına uyarır; biri dönünce beklenen kişi yazılır', () => {
+    const s = voting(match2v2);
+    const gone = run(s, [left('a2'), left('b2')]);
+    expect(says(gone.actions)[0]).toBe(
+      'a2 lobiden çıktı; 3 dakika içinde dönmezse takımı hükmen mağlup sayılacak.',
+    );
+    const back = run(gone.state, [joined('a2')], never, at(30));
+    expect(says(back.actions)).toContain('a2 döndü, beklenen: b2.');
+    const end = run(back.state, [leaveTimeout], never, at(180));
+    expect(end.actions).toContainEqual({ type: 'forfeit', winnerTeam: 1 });
+  });
+
+  it('maçta olmayan birinin çıkması yok sayılır', () => {
+    expect(run(banned(), [left('yabanci')]).actions).toEqual([]);
   });
 });

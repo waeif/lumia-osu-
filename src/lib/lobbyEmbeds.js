@@ -27,7 +27,7 @@ function draftValue(match, view) {
   const lines = [];
   if (view.bans.length > 0) {
     lines.push(
-      `🚫 ${view.bans.map((b) => `${sideName(match, b.team)}: ${b.slot ?? 'atlandı'}`).join(' · ')}`,
+      `🚫 ${view.bans.map((b) => `${sideName(match, b.team)}: ${b.slot ?? 'atlandı'}`).join('\n🚫 ')}`,
     );
   }
   for (const p of view.played) {
@@ -65,12 +65,10 @@ function phaseLine(match, view) {
       return '🟡 Lobiye katılın: osu!’da Lumia’nın davetine tıklayın. **3 dakika** içinde gelmeyen taraf hükmen kaybeder.';
     case 'havuz_oylama':
       return '🗳️ Havuz oylaması: kaptanlar lobide numara yazıyor (aynıysa o havuz, farklıysa rastgele).';
-    case 'roll':
-      return '🎲 Roll: kaptanlar lobide `!roll` yazıyor; yüksek atan ilk seçimi yapar.';
     case 'ban':
-      return `🚫 Ban: sıra **${sideName(match, view.turn)}**’da (lobide \`ban NM2\` gibi yazılır, 90 sn).`;
+      return `🚫 Ban: sıra **${sideName(match, view.turn)}**’da (lobide yalnızca map kodu yazılır, ör. \`NM2\`, 90 sn).`;
     case 'pick':
-      return `🎯 ${score} · Seçim sırası **${sideName(match, view.turn)}**’da (lobide \`pick HD1\` gibi, 90 sn).`;
+      return `🎯 ${score} · Seçim sırası **${sideName(match, view.turn)}**’da (lobide yalnızca map kodu yazılır, ör. \`HD1\`, 90 sn).`;
     case 'bekleniyor':
       return `⏱️ ${score} · ${view.currentSlot} birazdan başlıyor (herkes hazır olunca veya 120 sn sonra).`;
     case 'oynaniyor':
@@ -122,7 +120,7 @@ export function lobbyMatchEmbed(match, view) {
   const rollValue =
     r1 === null && r2 === null
       ? '—'
-      : `${captainName(match, 1)}: **${r1 ?? '…'}** · ${captainName(match, 2)}: **${r2 ?? '…'}**`;
+      : `${captainName(match, 1)}: **${r1 ?? '…'}**\n${captainName(match, 2)}: **${r2 ?? '…'}**`;
 
   const finished = match.status === 'tamamlandi' || match.status === 'iptal';
   const draft = draftValue(match, view);

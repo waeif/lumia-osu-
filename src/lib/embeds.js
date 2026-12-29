@@ -716,3 +716,36 @@ export function championEmbed(tournament, { champion, final, participantCount })
     tournamentName: tournament.name,
   });
 }
+
+/**
+ * /yardim: komut listesi, lobide yazılanlar ve hesap bağlı değilse ilk adım.
+ * @param {object} input
+ * @param {{ usage: string, description: string }[]} input.playerCommands
+ * @param {{ usage: string, description: string }[]} input.adminCommands Yönetici değilse boş
+ * @param {boolean} input.linked osu! hesabı bağlı mı
+ */
+export function helpEmbed({ playerCommands, adminCommands, linked }) {
+  const list = (commands) => commands.map((c) => `\`${c.usage}\`: ${c.description}`).join('\n');
+  const sections = [];
+  if (!linked) {
+    sections.push(
+      `${EMOJI.warning} **İlk adım:** osu! hesabın bağlı değil → \`/hesap bagla\` ile bağla.`,
+    );
+  }
+  sections.push(`**${EMOJI.player} Oyuncu komutları**\n${list(playerCommands)}`);
+  if (adminCommands.length > 0) {
+    sections.push(`**🛠️ Yönetici komutları**\n${list(adminCommands)}`);
+  }
+  return infoEmbed(`${EMOJI.info} Lumia yardım`, sections.join('\n\n'), {
+    fields: [
+      {
+        name: `${EMOJI.match} osu! lobisinde (yalnızca kaptanlar yazar)`,
+        value: [
+          'Havuz oylaması: havuzun numarası, ör. `2`',
+          'Ban veya pick sırası sendeyse: yalnızca map kodu, ör. `NM1`',
+          'Roll’u, map ve mod ayarını, skoru ve ELO’yu Lumia halleder.',
+        ].join('\n'),
+      },
+    ],
+  });
+}

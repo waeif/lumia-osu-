@@ -1,6 +1,6 @@
 /**
  * BanchoBot mesajlarını olaylara çevirir (saf, Faz 8). Yalnızca **BanchoBot'tan** gelen metin
- * buraya verilir; oyuncuların yazdıkları (oylama numarası, `!roll`) lobi durum makinesinde ayrıca
+ * buraya verilir; oyuncuların yazdıkları (oylama numarası, ban/pick) lobi durum makinesinde ayrıca
  * ele alınır. Örnek mesajlar gerçek osu! multiplayer lobilerinden alınmıştır (testlere bak).
  *
  * Adlar BanchoBot metninde **boşluklu** gelir (`Cool Player`), IRC takma adında ise boşluk `_`

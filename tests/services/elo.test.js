@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   expectedScore,
   formatDelta,
-  kFactor,
   newRating,
   rate1v1,
   rateTeams,
 } from '../../src/services/elo.js';
 
-const veteran = (playerId, elo) => ({ playerId, elo, matchesPlayed: 10 });
-const rookie = (playerId, elo) => ({ playerId, elo, matchesPlayed: 0 });
+const player = (playerId, elo) => ({ playerId, elo });
 
 describe('expectedScore', () => {
   it('eşit puanda 0.5, 400 fark ~0.909', () => {
@@ -19,53 +17,41 @@ describe('expectedScore', () => {
   });
 });
 
-describe('kFactor', () => {
-  it('ilk 10 maçta 40, sonra 32', () => {
-    expect(kFactor(0)).toBe(40);
-    expect(kFactor(9)).toBe(40);
-    expect(kFactor(10)).toBe(32);
-    expect(kFactor(250)).toBe(32);
-  });
-});
-
 describe('newRating', () => {
   it('tam sayıya yuvarlar ve tabanın (100) altına inmez', () => {
-    expect(newRating({ rating: 1000, opponentRating: 1100, score: 1, k: 32 })).toBe(1020);
-    expect(newRating({ rating: 105, opponentRating: 105, score: 0, k: 32 })).toBe(100);
-    expect(newRating({ rating: 100, opponentRating: 2000, score: 0, k: 40 })).toBe(100);
+    expect(newRating({ rating: 1000, opponentRating: 1100, score: 1 })).toBe(1026);
+    expect(newRating({ rating: 105, opponentRating: 105, score: 0 })).toBe(100);
+    expect(newRating({ rating: 100, opponentRating: 2000, score: 0 })).toBe(100);
   });
 });
 
 describe('rate1v1', () => {
-  it('kabul kriteri: eşit puanlı, 10+ maçlı oyuncularda kazanan +16, kaybeden −16', () => {
-    const { winner, loser } = rate1v1(veteran(1, 1000), veteran(2, 1000));
+  it('eşit puan: kazanan +20, kaybeden −20', () => {
+    const { winner, loser } = rate1v1(player(1, 1000), player(2, 1000));
     expect(winner).toEqual({
       playerId: 1,
       team: 1,
       outcome: 'win',
       eloBefore: 1000,
-      eloAfter: 1016,
-      delta: 16,
+      eloAfter: 1020,
+      delta: 20,
     });
-    expect(loser).toEqual({
-      playerId: 2,
-      team: 2,
-      outcome: 'loss',
-      eloBefore: 1000,
-      eloAfter: 984,
-      delta: -16,
-    });
+    expect(loser).toMatchObject({ playerId: 2, outcome: 'loss', eloAfter: 980, delta: -20 });
   });
 
-  it('ilk 10 maçtaki oyuncu K = 40 ile hesaplanır (±20)', () => {
-    const { winner, loser } = rate1v1(rookie(1, 1000), veteran(2, 1000));
-    expect(winner.delta).toBe(20);
-    expect(loser.delta).toBe(-16);
-  });
-
-  it('güçlü oyuncunun zayıfı yenmesi az, zayıfın sürprizi çok puan getirir', () => {
-    expect(rate1v1(veteran(1, 1400), veteran(2, 1000)).winner.delta).toBe(3);
-    expect(rate1v1(veteran(2, 1000), veteran(1, 1400)).winner.delta).toBe(29);
+  it.each([
+    // [fark, favori kazanırsa, zayıf kazanırsa]
+    [50, 17, 23],
+    [100, 14, 26],
+    [200, 10, 30],
+    [300, 6, 34],
+  ])('%i fark: favori kazanırsa ±%i, zayıf kazanırsa ±%i', (gap, favorite, underdog) => {
+    const strong = player(1, 1450 + gap);
+    const weak = player(2, 1450);
+    const expected = rate1v1(strong, weak);
+    expect([expected.winner.delta, expected.loser.delta]).toEqual([favorite, -favorite]);
+    const upset = rate1v1(weak, strong);
+    expect([upset.winner.delta, upset.loser.delta]).toEqual([underdog, -underdog]);
   });
 });
 
@@ -73,33 +59,33 @@ describe('rateTeams (2v2)', () => {
   it('rakip puanı karşı takımın ortalaması, her oyuncu kendi puanıyla', () => {
     const results = rateTeams({
       teams: [
-        [veteran(1, 1200), veteran(2, 800)], // ort. 1000
-        [veteran(3, 1000), veteran(4, 1000)], // ort. 1000
+        [player(1, 1200), player(2, 800)], // ort. 1000
+        [player(3, 1000), player(4, 1000)], // ort. 1000
       ],
       winnerTeam: 1,
     });
     const byId = Object.fromEntries(results.map((r) => [r.playerId, r]));
-    // 1200 vs 1000: E ≈ 0.76 → +8; 800 vs 1000: E ≈ 0.24 → +24
-    expect(byId[1]).toMatchObject({ team: 1, outcome: 'win', eloAfter: 1208, delta: 8 });
-    expect(byId[2]).toMatchObject({ team: 1, outcome: 'win', eloAfter: 824, delta: 24 });
-    // 1000 vs ort. 1000 → −16
-    expect(byId[3]).toMatchObject({ team: 2, outcome: 'loss', eloAfter: 984 });
-    expect(byId[4]).toMatchObject({ team: 2, outcome: 'loss', delta: -16 });
+    // 1200 vs 1000: E ≈ 0.76 → +10; 800 vs 1000: E ≈ 0.24 → +30
+    expect(byId[1]).toMatchObject({ team: 1, outcome: 'win', eloAfter: 1210, delta: 10 });
+    expect(byId[2]).toMatchObject({ team: 1, outcome: 'win', eloAfter: 830, delta: 30 });
+    // 1000 vs ort. 1000 → −20
+    expect(byId[3]).toMatchObject({ team: 2, outcome: 'loss', eloAfter: 980 });
+    expect(byId[4]).toMatchObject({ team: 2, outcome: 'loss', delta: -20 });
     expect(results.map((r) => r.playerId)).toEqual([1, 2, 3, 4]);
   });
 
   it('kazanan takım 2 olabilir', () => {
     const results = rateTeams({
-      teams: [[veteran(1, 1000)], [veteran(2, 1000)]],
+      teams: [[player(1, 1000)], [player(2, 1000)]],
       winnerTeam: 2,
     });
-    expect(results.map((r) => r.delta)).toEqual([-16, 16]);
+    expect(results.map((r) => r.delta)).toEqual([-20, 20]);
   });
 
   it('geçersiz girdiyi reddeder', () => {
-    expect(() => rateTeams({ teams: [[veteran(1, 1000)], []], winnerTeam: 1 })).toThrow();
+    expect(() => rateTeams({ teams: [[player(1, 1000)], []], winnerTeam: 1 })).toThrow();
     expect(() =>
-      rateTeams({ teams: [[veteran(1, 1000)], [veteran(2, 1000)]], winnerTeam: 3 }),
+      rateTeams({ teams: [[player(1, 1000)], [player(2, 1000)]], winnerTeam: 3 }),
     ).toThrow();
   });
 });

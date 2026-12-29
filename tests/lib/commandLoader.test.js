@@ -64,9 +64,10 @@ describe('loadCommands', () => {
     }
   });
 
-  it('gerçek komut klasörünü yükler (/ping dahil)', async () => {
+  it('gerçek komut klasörünü yükler (/yardim var, /ping yok)', async () => {
     const commands = await loadCommands();
-    expect(commands.has('ping')).toBe(true);
+    expect(commands.has('yardim')).toBe(true);
+    expect(commands.has('ping')).toBe(false);
     for (const command of commands.values()) {
       const json = command.data.toJSON();
       expect(json.description.length).toBeGreaterThan(0);

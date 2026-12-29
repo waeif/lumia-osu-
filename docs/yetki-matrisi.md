@@ -71,4 +71,4 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | `ayar_degistir` | Sunucu yöneticisi |
 | `hesap_bagla`, `hesap_kaldir` | Oyuncu |
 
-**Lobi (osu! sohbeti, Faz 9):** havuz oyu, `!roll`, `ban`, `pick` yalnızca maçtaki **kaptanlardan** ve yalnızca sırası gelenden kabul edilir; skor yalnızca BanchoBot'un mesajından okunur (oyuncunun yazdığı skor sayılmaz). `/mac sonuc` kaldırıldı.
+**Lobi (osu! sohbeti, Faz 9):** havuz oyu, ban ve pick yalnızca maçtaki **kaptanlardan** ve yalnızca sırası gelenden kabul edilir; roll'u Lumia atar; skor yalnızca BanchoBot'un mesajından okunur (oyuncunun yazdığı skor sayılmaz). `/mac sonuc` kaldırıldı.
