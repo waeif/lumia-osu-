@@ -449,6 +449,11 @@ describe('ban/pick (Faz 9)', () => {
     ]);
     expect(state).toMatchObject({ phase: 'bitti', score: { 1: 2, 2: 4 } });
     expect(state.played.map((p) => p.pickedBy)).toEqual([2, 1, 2, 1, 2, 1]);
+    // 1–3 ve 2–3: maçı bitirebilecek her mapten önce, PICK satırının hemen üstünde.
+    const texts = says(actions);
+    const points = texts.flatMap((t, i) => (t.startsWith('MAÇ PUANI') ? [i] : []));
+    expect(points.map((i) => texts[i])).toEqual(['MAÇ PUANI: oyuncu2!', 'MAÇ PUANI: oyuncu2!']);
+    for (const i of points) expect(texts[i + 1]).toMatch(/^PICK: /);
     expect(actions).toContainEqual({ type: 'complete', team1Score: 2, team2Score: 4 });
     expect(actions.at(-2)).toEqual({ type: 'close' });
     expect(says(actions).at(-1)).toBe(
@@ -468,7 +473,11 @@ describe('ban/pick (Faz 9)', () => {
     const atThree = run(banned(), toThree);
     expect(atThree.state).toMatchObject({ phase: 'bekleniyor', score: { 1: 3, 2: 3 } });
     expect(atThree.state.current).toMatchObject({ slot: 'TB', beatmapId: 2013, pickedBy: null });
-    expect(says(atThree.actions)).toContain('Cool Player (3) - oyuncu2 (3): tiebreaker!');
+    expect(says(atThree.actions)).toContain('TB HYPE!');
+    // 3–2'de maç puanı bir kez; 3–3'te TB oynandığı için yazılmaz.
+    expect(says(atThree.actions).filter((t) => t.startsWith('MAÇ PUANI'))).toEqual([
+      'MAÇ PUANI: oyuncu2!',
+    ]);
     expect(says(atThree.actions)).toContain('!mp mods Freemod');
 
     const end = run(atThree.state, [
