@@ -174,14 +174,14 @@ Satır yoksa varsayılan: organizatör = yalnızca `ManageGuild` sahipleri, duyu
 ### `ranked_matches` — eşleştirme maçları (Faz 7, migration 002)
 - `mode` CHECK `1v1 | 2v2`; `status` CHECK `lobi_bekliyor | devam_ediyor | tamamlandi | iptal`.
 - Kesin sonuç: `winner_team` (1/2), `team1_score`, `team2_score` — yalnızca `tamamlandi` durumunda dolu; kazananın skoru büyük.
-- Bekleyen bildirim (geçici sonuç yolu `/mac sonuc`): `reported_by`, `reported_team`, `reported_team1_score`, `reported_team2_score`, `reported_at` hep birlikte dolu/boş; bitmiş maçta boş.
+- Bekleyen bildirim (Faz 7'nin geçici `/mac sonuc` yolu; Faz 9'da komut kaldırıldı, sütunlar boş kalır): `reported_by`, `reported_team`, `reported_team1_score`, `reported_team2_score`, `reported_at` hep birlikte dolu/boş; bitmiş maçta boş.
 - `announcement_channel_id/message_id`: eşleşme duyurusu (sonuç gelince güncellenir).
 
 ```mermaid
 stateDiagram-v2
     [*] --> lobi_bekliyor: kuyruk eşleştirdi
     lobi_bekliyor --> devam_ediyor: osu! lobisi açıldı (Faz 8)
-    lobi_bekliyor --> tamamlandi: sonuç onaylandı (/mac sonuc + rakip onayı)
+    lobi_bekliyor --> tamamlandi: hükmen (rakip lobiye gelmedi)
     devam_ediyor --> tamamlandi: sonuç onaylandı / osu!'dan okundu (Faz 9)
     lobi_bekliyor --> iptal: iki takım /mac iptal · 24 saat zaman aşımı
     devam_ediyor --> iptal: iki takım /mac iptal · 24 saat zaman aşımı

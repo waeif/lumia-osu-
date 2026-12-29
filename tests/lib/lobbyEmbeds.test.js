@@ -21,7 +21,6 @@ const view = (overrides = {}) => ({
   turn: null,
   currentSlot: null,
   queuePosition: null,
-  fallbackReason: null,
   ...overrides,
 });
 
@@ -138,16 +137,18 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
     expect(embed.fields[1].value).toContain(`-16 → ${STARTING_ELO - 16}`);
   });
 
-  it('yedek yol: neden ve /mac sonuc; lobi yoksa buton yok', () => {
-    const payload = lobbyMatchMessage(
-      match,
-      view({
-        phase: 'yedek',
-        lobbyId: null,
-        fallbackReason: 'Lumia şu an osu!’ya bağlı değil; lobi açılamadı.',
-      }),
+  it('lobisiz iptal: nedeni ve ELO değişmedi yazılır; lobi yoksa buton yok', () => {
+    t.repos.transactions.cancelRankedMatch(GUILD_A, {
+      matchId: id,
+      reason: 'osu! lobisi açılamadı.',
+      actorId: 'lumia',
+    });
+    const done = t.repos.rankedMatches.findById(GUILD_A, id);
+    const payload = lobbyMatchMessage(done, view({ phase: 'bitti', lobbyId: null }));
+    expect(payload.embeds[0].data.description).toBe(
+      '🔴 İptal: osu! lobisi açılamadı. ELO değişmedi.',
     );
-    expect(payload.embeds[0].data.description).toMatch(/bağlı değil.*\/mac sonuc/);
+    expect(payload.embeds[0].data.description).not.toContain('/mac sonuc');
     expect(payload.components).toEqual([]);
   });
 

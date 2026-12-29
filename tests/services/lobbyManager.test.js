@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FALLBACK_REASONS, createLobbyManager } from '../../src/services/lobbyManager.js';
+import { LOBBY_CANCEL_REASONS, createLobbyManager } from '../../src/services/lobbyManager.js';
 import { STARTING_ELO } from '../../src/db/repositories/ratingRepository.js';
 import {
   JOIN_TIMEOUT_MS,
@@ -8,7 +8,7 @@ import {
   VOTE_TIMEOUT_MS,
 } from '../../src/services/lobbyMachine.js';
 import { createRankedMatchService } from '../../src/services/rankedMatchService.js';
-import { createTestDb, GUILD_A } from '../helpers/db.js';
+import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { createFakeTransport } from '../helpers/fakeLobby.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
 
@@ -222,42 +222,50 @@ describe('eşzamanlı lobi sınırı (OSU_IRC_MAX_LOBBIES)', () => {
   });
 });
 
-describe('yedek yol: bağlantı yok / lobi açılamadı / bağlantı koptu', () => {
-  it('bağlantı yoksa lobi denenmez; maç sürer, mesaj /mac sonuc der', () => {
+describe('lobisiz kalan maç iptal edilir (Faz 9: /mac sonuc yok)', () => {
+  it('bağlantı yoksa lobi denenmez; maç iptal, ELO değişmez', () => {
     transport.setAvailable(false);
     const id = match1v1();
     manager.enqueue({ guildId: GUILD_A, matchId: id });
     expect(transport.creating).toHaveLength(0);
-    expect(lastView(id)).toMatchObject({
-      phase: 'yedek',
-      fallbackReason: FALLBACK_REASONS.unavailable,
+    expect(dbMatch(id)).toMatchObject({
+      status: 'iptal',
+      cancelReason: LOBBY_CANCEL_REASONS.unavailable,
     });
-    expect(dbMatch(id).status).toBe('lobi_bekliyor');
+    expect(lastView(id).phase).toBe('bitti');
   });
 
-  it('lobi açılamazsa yedek yola düşer ve slot boşalır', async () => {
+  it('lobi açılamazsa maç iptal, slot boşalır', async () => {
     const id = match1v1();
     manager.enqueue({ guildId: GUILD_A, matchId: id });
     await transport.failCreate();
-    expect(lastView(id)).toMatchObject({
-      phase: 'yedek',
-      fallbackReason: FALLBACK_REASONS.createFailed,
+    expect(dbMatch(id)).toMatchObject({
+      status: 'iptal',
+      cancelReason: LOBBY_CANCEL_REASONS.createFailed,
     });
     expect(manager.counts().active).toBe(0);
   });
 
-  it('bağlantı lobi sürerken koparsa: hükmen/iptal YOK, maç geçerli, yedek yol', async () => {
+  it('bağlantı lobi sürerken koparsa kimse hükmen kaybetmez; maç iptal, lobi kapatılır', async () => {
     const id = match1v1();
     manager.enqueue({ guildId: GUILD_A, matchId: id });
-    await transport.confirmCreate();
+    const lobbyId = await transport.confirmCreate();
     transport.disconnect();
     vi.advanceTimersByTime(JOIN_TIMEOUT_MS * 2);
-    expect(dbMatch(id).status).toBe('devam_ediyor');
-    expect(lastView(id)).toMatchObject({
-      phase: 'yedek',
-      fallbackReason: FALLBACK_REASONS.disconnected,
+    expect(dbMatch(id)).toMatchObject({
+      status: 'iptal',
+      cancelReason: LOBBY_CANCEL_REASONS.disconnected,
     });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM rating_history').get().n).toBe(0);
+    expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
     expect(manager.counts()).toEqual({ active: 0, waiting: 0 });
+  });
+
+  it('readiness: bağlantı ve havuz gerekir', () => {
+    expect(manager.readiness(GUILD_A)).toBeNull();
+    expect(manager.readiness(GUILD_B).what).toContain('map havuzu yok');
+    transport.setAvailable(false);
+    expect(manager.readiness(GUILD_A).what).toContain('osu!’ya bağlı değil');
   });
 
   it('lobi açılırken maç Discord’dan biterse açılan lobi hemen kapatılır', async () => {

@@ -183,7 +183,7 @@ export function createOsuIrc({
       case '464':
         authFailed = true;
         logger.error(
-          'osu! IRC girişi reddedildi: OSU_IRC_USERNAME / OSU_IRC_PASSWORD yanlış. Lobi kapalı, maçlar /mac sonuc ile bildirilecek.',
+          'osu! IRC girişi reddedildi: OSU_IRC_USERNAME / OSU_IRC_PASSWORD yanlış. Lobi kapalı; /eslestir maç kurmaz.',
         );
         events.emit('authFailed');
         socket?.destroy();

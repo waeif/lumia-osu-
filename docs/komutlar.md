@@ -62,11 +62,14 @@ Final kesinleşince kanala **şampiyon duyurusu** (osu! avatarı, final skoru, f
 
 | Komut | Seçenekler | Açıklama | Görünürlük | Defer |
 |---|---|---|---|---|
-| `/eslestir` | `mod` (zorunlu: ⚔️ 1v1 / 👥 2v2) | Bağlı hesap şart; kuyruğa girer. ELO, şu anki aralık, bekleyen sayısı ve ❌ Kuyruktan çık butonu | 🔒 | — |
+| `/eslestir` | `mod` (zorunlu: ⚔️ 1v1 / 👥 2v2) | Bağlı hesap şart; Lumia osu!'ya bağlı değilse veya sunucuda havuz yoksa kuyruğa almaz (Faz 9). Kuyruğa girer. ELO, şu anki aralık, bekleyen sayısı ve ❌ Kuyruktan çık butonu | 🔒 | — |
 | `/kuyruk durum` | — | Kuyruktaysan bekleme süresi, aralık, bekleyenler, ❌ butonu; değilsen bitmemiş maçın ve sunucudaki kuyruk sayıları | 🔒 | — |
 | `/kuyruk ayril` | — | Kendini kuyruktan çıkarır (başkasını çıkaramazsın) | 🔒 | — |
-| `/mac sonuc` | `skor` (zorunlu, `kendi-rakip`: ör. `3-1`) | Geçici sonuç yolu (osu! lobisi gelene kadar, sonra yedek): bitmemiş maçının sonucunu bildirir; rakip takım ✅ Onayla (ELO güncellenir) / ⚠️ İtiraz et (bildirim sıfırlanır). Rakip aynı sonucu bildirirse onay sayılır | 📢 (hatalar 🔒) | — |
 | `/mac iptal` | — | Bitmemiş maçının iptalini ister (5 dk geçerli); rakip takım 🗑️ İptali onayla ile kabul eder veya o da `/mac iptal` yazar → maç 🔴 İptal, **ELO değişmez**. 24 saatte sonuçlanmayan maç kendiliğinden iptal edilir ve duyuru kanalına yazılır | 📢 (hatalar 🔒) | — |
+
+**Elle sonuç yok (Faz 9):** `/mac sonuc` kaldırıldı; sonuç ve ELO yalnızca osu! lobisinden yazılır. Lobi açılamazsa, osu! bağlantısı koparsa veya bot yeniden başlarsa maç iptal edilir (ELO değişmez).
+
+**Lobi komutları** (osu! sohbetinde, yalnızca kaptan ve sırası gelince): havuz numarası `1`–`6`, `!roll`, `ban NM2`, `pick HD1` (büyük/küçük harf fark etmez). Lumia `!mp map/mods/start` gönderir; her mapten sonra lobiye `a (1) - b (0)` yazar; 4 map alan kazanır, 3–3'te TB. Ayrıntı: `services/lobbyMachine.js`, `services/draftRules.js`.
 
 **Eşleşme duyurusu** (📢, `lib/matchAnnouncer.js`): `/ayarlar eslestirme-kanali` kanalına, ayar yoksa son kuyruğa girenin kanalına. Mod rozeti, oyuncular ve ELO'ları; yalnızca eşleşen kişiler etiketlenir (`allowedMentions: { parse: [], users }`).
 

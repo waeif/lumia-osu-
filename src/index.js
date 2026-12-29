@@ -62,12 +62,12 @@ const osuApi = createOsuApi({
   clientSecret: config.osuClientSecret,
 });
 
-// osu! IRC (Faz 8): isteğe bağlı. Yapılandırılmamışsa veya bağlanamazsa bot çalışmaya devam eder,
-// maç sonuçları /mac sonuc yoluyla bildirilir. Şifre yalnızca istemciye verilir, günlüğe yazılmaz.
+// osu! IRC (Faz 8): maçlar lobide oynanır ve sonuç oradan okunur (Faz 9). Yapılandırılmamışsa veya
+// bağlanamazsa bot çalışır ama /eslestir maç kurmaz. Şifre yalnızca istemciye verilir, loglanmaz.
 const osuIrc = config.osuIrc
   ? createOsuIrc({ username: config.osuIrc.username, password: config.osuIrc.password })
   : null;
-if (!osuIrc) logger.info('osu! IRC yapılandırılmadı: lobi kapalı, sonuçlar /mac sonuc ile');
+if (!osuIrc) logger.warn('osu! IRC yapılandırılmadı: lobi kapalı, /eslestir maç kurmayacak');
 
 // Eşleştirme kuyruğu bellekte tutulur; bot yeniden başlarsa boşalır. Duyuru, Discord istemcisi
 // hazır olduktan sonra (tarama ClientReady'de başlar) gönderilir.
@@ -82,7 +82,7 @@ const queue = createQueueService({
 
 const ranked = createRankedMatchService({ repos: database.repos });
 
-// osu! lobileri (Faz 8): IRC yoksa null; maçlar /mac sonuc ile sonuçlanır.
+// osu! lobileri (Faz 8–9): IRC yoksa null (eşleştirme kapalı).
 const lobbies = osuIrc
   ? createLobbyManager({
       repos: database.repos,
@@ -137,11 +137,24 @@ async function expireStaleMatches() {
   }
 }
 
+async function cancelInterruptedMatches() {
+  try {
+    for (const match of ranked.cancelInterrupted()) {
+      logger.info({ guildId: match.guildId, matchId: match.id }, 'Yarım kalan maç iptal edildi');
+      await announceCancel(match);
+    }
+  } catch (error) {
+    logger.error({ err: error }, 'Yarım kalan maçlar iptal edilemedi');
+  }
+}
+
 client.once(Events.ClientReady, (readyClient) => {
   logger.info(
     { bot: readyClient.user.tag, guilds: readyClient.guilds.cache.size, commands: commands.size },
     'Lumia çevrimiçi',
   );
+  // Önceki çalışmadan kalan maçların lobileri artık yok: iptal edilir (ELO değişmez).
+  void cancelInterruptedMatches();
   queue.start();
   osuIrc?.start();
   void expireStaleMatches();
