@@ -100,6 +100,8 @@ Tüm alt komutlarda yetki her çağrıda ve butonda sunucu tarafında kontrol ed
 | `goster` | `havuz` (AC) | NM/HD/HR/DT/FM/TB alanları, map bağlantıları, ★ | 🔒 | — |
 | `sil` | `havuz` (AC) | 🗑️ Sil / ↩️ Vazgeç (5 dk); maç geçmişi ve ELO değişmez | 🔒 | — |
 
+**Toplu yükleme (Discord dışı):** `npm run havuz-yukle -- data/havuzlar/romai-1400-1500.json` dosyadaki havuzları `DISCORD_GUILD_ID` sunucusuna ekler. Her havuz `/havuz ekle` ile aynı kurallardan ve osu! API doğrulamasından geçer (havuz başına tek istek, arada 1 sn); aynı adlı havuz atlanır, kurala uymayan havuz nedeniyle yazılıp atlanır, osu! API'ye ulaşılamazsa yükleme durur. Sunucuya erişimi olan kişi çalıştırır; denetim kaydında yapan `lumia`. `data/havuzlar/romai-1400-1500.json`: romai.dev/pools'tan ELO 1400–1500 arası 121 havuz (2026-12-29); 7 havuzda slot sınırını aşan NM/DT mapleri ilk 6 NM / ilk 4 DT olarak kırpıldı.
+
 ## /yardim *(Faz 1'de eklendi — UX kuralı gereği)*
 
 | Seçenekler | Açıklama | Görünürlük |
