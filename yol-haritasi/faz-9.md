@@ -25,7 +25,7 @@
 - [x] Yedek yol kaldırıldı (öğrenci kararı, 29.12.2026): `/mac sonuc` yok, sonuç yalnızca lobiden; osu! bağlantısı veya havuz yoksa `/eslestir` maç kurmaz
 
 ### Oyun testi sonrası değişiklikler (29.12.2026)
-- [x] Lobi listeleri alt alta; otomatik roll; `ban`/`pick` yazmadan map kodu
+- [x] Havuz listesi alt alta (ban/pick seçenekleri tek mesajda); otomatik roll; `ban`/`pick` yazmadan map kodu
 - [x] Lobiden her çıkışta (katılma aşaması ve ikinci çıkan dahil) hükmen uyarısı; her oyuncunun süresi ayrı
 - [x] ELO: K = 40 herkes için; eşit puanda ±20, fark büyüdükçe favori az kazanır
 - [x] `/yardim` eklendi, `/ping` kaldırıldı

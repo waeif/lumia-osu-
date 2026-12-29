@@ -91,13 +91,3 @@ export function mapLabel(map) {
 
 /** Seçenek listesi: `NM1, NM3, HD2 …` */
 export const slotList = (maps) => maps.map((m) => m.slot).join(', ');
-
-/** Seçenekler mod başına bir satır: `['NM1, NM3', 'HD2', …]` (lobide alt alta yazılır). */
-export function slotLines(maps) {
-  const groups = new Map();
-  for (const map of maps) {
-    const mod = map.slot.slice(0, 2);
-    groups.set(mod, [...(groups.get(mod) ?? []), map]);
-  }
-  return [...groups.values()].map(slotList);
-}
