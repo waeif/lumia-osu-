@@ -21,7 +21,7 @@ import {
 import { CONFIRM_TIMEOUT_MS } from '../lib/constants.js';
 import { errorEmbed, infoEmbed, successEmbed, warningEmbed } from '../lib/embeds.js';
 import { pageButtons, parsePageId } from '../lib/pageButtons.js';
-import { requireGuildAdmin } from '../lib/permissions.js';
+import { isGuildAdmin, requireGuildAdmin } from '../lib/permissions.js';
 import { POOL_EMOJI, poolEmbed, poolListEmbed, slotSummary } from '../lib/poolEmbeds.js';
 import { pageCount } from '../lib/rankedEmbeds.js';
 import {
@@ -315,12 +315,13 @@ export const buttons = {
 };
 
 /**
- * Havuz önerileri (yalnızca yönetici görür; değer havuz ID'si, komut yine doğrular).
+ * Havuz önerileri: yönetici olmayana boş liste (havuz adları sızmasın). Değer havuz ID'si,
+ * komut yine doğrular.
  * @param {import('discord.js').AutocompleteInteraction} interaction
  * @param {import('../lib/commandLoader.js').CommandContext} ctx
  */
 export function autocomplete(interaction, ctx) {
-  if (!interaction.guildId) return [];
+  if (!interaction.guildId || !isGuildAdmin(interaction.member)) return [];
   const text = String(interaction.options.getFocused() ?? '');
   return ctx.repos.mapPools.search(interaction.guildId, text).map((p) => ({
     name: `${p.name} · ELO ${p.elo}`,

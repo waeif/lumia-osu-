@@ -51,11 +51,17 @@ Roller Discord'dan **etkileşim anındaki** üye bilgisinden (`interaction.membe
 | ⚔️ Katıl / 🚪 Ayrıl | Bağlı oyuncu | Turnuva durumu, kontenjan, kayıt |
 | ✅ Onayla / ⚠️ İtiraz et (sonuç) | Bildirmeyen **rakip** veya turnuva yöneticisi | Maç durumu hâlâ `bildirildi` mi; basan kişi bildiren değil mi |
 | ✅ Onayla / ❌ Vazgeç (onay) | Komutu başlatan kişi | Başlatan kişi + yönetim yetkisi tekrar ("Sunucuyu Yönet" izni bu arada alınmış olabilir) |
-| ◀️ ▶️ | Komutu kullanan kişi | — |
+| ◀️ ▶️ | Komutu kullanan kişi | `/havuz liste` sayfasında "Sunucuyu Yönet" izni; diğer listeler herkese açık bilgidir |
+| ❌ Kuyruktan çık | Kuyruktaki kişi | Yalnızca basan kişinin kendi kaydı |
+| 🗑️ İptali onayla (`/mac iptal`) | Rakip takımın oyuncusu | İstek ve maç yeniden okunur; isteyen takım kendisi onaylayamaz |
+| 🗑️ Sil / ↩️ Vazgeç (`/havuz sil`) | Sunucu yöneticisi | İzin, süre, havuzun değişmediği |
+
+Kod ile bu belge `tests/security/permissions.test.js` ile karşılaştırılır: yönetim komutu ve butonları yetkisiz kişiyle denenir, belgede olmayan komut testi kırar.
 
 ## Veri izolasyonu (sunucular arası)
 
 - `tournaments`, `matches`, `player_ratings`, `rating_history`, `audit_log` sorguları **her zaman** `guild_id = ?` içerir.
+- `/havuz` otomatik tamamlaması yönetici olmayana boş liste döner.
 - Otomatik tamamlama yalnızca aynı sunucunun kayıtlarını önerir; elle girilen ID başka sunucuya aitse "Turnuva bulunamadı" denir (varlığı sızdırılmaz).
 - `players` tablosu sunucudan bağımsızdır ama yalnızca herkese açık osu! profil bilgisini içerir.
 

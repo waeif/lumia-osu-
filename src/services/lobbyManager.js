@@ -37,6 +37,7 @@ export const LOBBY_CANCEL_REASONS = Object.freeze({
   unavailable: 'Lumia osu!’ya bağlı değildi; lobi açılamadı.',
   createFailed: 'osu! lobisi açılamadı.',
   disconnected: 'Lumia’nın osu! bağlantısı maç sırasında koptu.',
+  internal: 'Lumia’da beklenmeyen bir hata oluştu.',
 });
 
 /** Açılışta bu kadar geriye bakılıp önceki çalışmadan kalan lobiler kapatılır. */
@@ -154,13 +155,39 @@ export function createLobbyManager({
   }
 
   /**
-   * Durum makinesinin eylemlerini uygular.
+   * Beklenmeyen hata yalnızca o maçı etkiler: lobi kapanır, maç iptal edilir (ELO değişmez);
+   * bot ve diğer lobiler çalışmaya devam eder.
+   */
+  function failLobby(guildId, matchId, error) {
+    logger.error({ err: error, guildId, matchId }, 'Lobi hatası: maç iptal ediliyor');
+    const channel = active.get(matchId)?.channel;
+    if (channel) transport.closeLobby(channel);
+    release(matchId);
+    cancelWithoutLobby(guildId, matchId, LOBBY_CANCEL_REASONS.internal);
+  }
+
+  /**
+   * Olayı işler (IRC mesajı veya zamanlayıcı).
    * @param {number} matchId
    * @param {import('./lobbyMachine.js').LobbyEvent} event
    */
   function dispatch(matchId, event) {
     const lobby = active.get(matchId);
     if (!lobby) return;
+    try {
+      applyEvent(lobby, matchId, event);
+    } catch (error) {
+      failLobby(lobby.guildId, matchId, error);
+    }
+  }
+
+  /**
+   * Durum makinesinin eylemlerini uygular.
+   * @param {Lobby} lobby
+   * @param {number} matchId
+   * @param {import('./lobbyMachine.js').LobbyEvent} event
+   */
+  function applyEvent(lobby, matchId, event) {
     const { state, actions } = step(lobby.state, event, random);
     lobby.state = state;
     const { guildId } = lobby;
@@ -292,11 +319,16 @@ export function createLobbyManager({
     }
   }
 
+  /** `open`, beklenmeyen hatada maçı iptal eder (yakalanmamış Promise hatası kalmaz). */
+  function openSafely(guildId, matchId) {
+    open(guildId, matchId).catch((error) => failLobby(guildId, matchId, error));
+  }
+
   /** Boş slot varsa sıradaki maçların lobisini açar. */
   function startWaiting() {
     while (active.size < maxLobbies && waiting.length > 0) {
       const next = waiting.shift();
-      void open(next.guildId, next.matchId);
+      openSafely(next.guildId, next.matchId);
     }
     waiting.forEach((w, i) => publishQueued(w.guildId, w.matchId, i + 1));
   }
@@ -369,7 +401,7 @@ export function createLobbyManager({
         return;
       }
       if (active.size < maxLobbies) {
-        void open(guildId, matchId);
+        openSafely(guildId, matchId);
         return;
       }
       waiting.push({ guildId, matchId });

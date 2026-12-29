@@ -1,4 +1,4 @@
-# Faz 9 — Ban/Pick, Maç Sonucu ve Sağlamlaştırma 🟡 (ban/pick + otomatik sonuç kodlandı; gerçek lobide deneme ve sağlamlaştırma bekleniyor)
+# Faz 9 — Ban/Pick, Maç Sonucu ve Sağlamlaştırma ✅ (kod ve testler tamam; son değişikliklerin gerçek lobide denemesi bekleniyor)
 
 **Hedef:** Lobide ban/pick sırasını yönetmek, skorları osu!'dan otomatik okuyup maçı BO kuralıyla bitirmek, sonucu ELO'ya yansıtmak; ardından yetki, hata yönetimi ve testleri tamamlamak.
 **Ön koşullar:** Faz 8.
@@ -33,12 +33,12 @@
 - [ ] Değişikliklerin gerçek lobide denenmesi
 
 ### Yetki, hata yönetimi, testler
-- [ ] Yetki matrisini (`docs/yetki-matrisi.md`) koddaki her komut ve lobi komutuyla karşılaştır; organizatör rolsüz yeni modele göre güncelle
-- [ ] Komut başına bekleme süresi (cooldown): `/eslestir`, `/sonuc bildir`, `/havuz ekle`
-- [ ] `process.on('unhandledRejection')` / `uncaughtException` yakalama; IRC hataları botu düşürmez
-- [ ] Entegrasyon testi: sahte lobiyle iki oyuncunun kuyruktan maç sonuna (ELO dahil) tam akışı
-- [ ] Elle test listesi `docs/test-senaryolari.md` — proje önerisi §10'daki 10 başarı ölçütü + bir gerçek 1v1 maç
-- [ ] `npm audit` ile bağımlılık taraması
+- [x] Yetki matrisi koddaki her komut, buton ve otomatik tamamlamayla karşılaştırıldı; kalıcı test: `tests/security/permissions.test.js`. Bulunan eksik düzeltildi: `/havuz` önerileri yetkisiz kişiye havuz adlarını döndürüyordu
+- [x] Komut başına bekleme süresi: `lib/cooldown.js`, kişi + komut bazlı, tüm slash komutlarında (süreler `docs/komutlar.md`)
+- [x] `unhandledRejection` / `uncaughtException` yakalama (`lib/processGuards.js`): tek hata günlüğe yazılır, 1 dk'da 5 istisnada bot düzgün kapanır ve pm2 yeniden başlatır. IRC ve lobi hataları kendi içinde kalır: yalnızca o maç iptal olur
+- [x] Entegrasyon testi: `tests/integration/fullMatch.test.js` — kuyruk → lobi → ban/pick → 3–3 → TB → ELO → komutlar; bot yeniden başlatma
+- [x] Elle test listesi `docs/test-senaryolari.md` — proje önerisi §10'daki 10 başarı ölçütü + bir gerçek 1v1 maç
+- [x] `npm audit` ile bağımlılık taraması: 0 açık (29.12.2026); diğer güvenlik kontrolleri `docs/test-senaryolari.md`
 
 ## 4 İlke Kontrolü
 
@@ -50,6 +50,6 @@
 ## Kabul Kriterleri
 
 - [ ] Gerçek bir 1v1 maç lobide baştan sona oynanıp ELO güncelleniyor (elle test)
-- [ ] Yetkisiz kullanıcılar yönetim işlemlerini yapamıyor *(başarı ölçütü)*
-- [ ] Hatalı girişlerde bot çökmeden anlaşılır uyarı veriyor *(başarı ölçütü)*
-- [ ] `npm test` ve `npm run lint` temiz, `npm audit`'te yüksek seviye açık yok
+- [x] Yetkisiz kullanıcılar yönetim işlemlerini yapamıyor *(başarı ölçütü)*
+- [x] Hatalı girişlerde bot çökmeden anlaşılır uyarı veriyor *(başarı ölçütü)*
+- [x] `npm test` ve `npm run lint` temiz, `npm audit`'te yüksek seviye açık yok

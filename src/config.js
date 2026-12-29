@@ -38,7 +38,7 @@ export class ConfigError extends Error {
  * @property {string} osuClientSecret osu! OAuth uygulama gizli anahtarı
  * @property {string} databasePath
  * @property {{ username: string, password: string, maxLobbies: number } | null} osuIrc osu! IRC
- *   (Bancho) bot hesabı. İki değişken de boşsa null: lobi kapalı, maçlar `/mac sonuc` yoluna düşer.
+ *   (Bancho) bot hesabı. İki değişken de boşsa null: lobi kapalı, `/eslestir` maç kurmaz.
  * @property {boolean} tournamentsEnabled Turnuva komutları (`/turnuva`, `/eslesmeler`, `/sonuc`)
  *   açık mı. Varsayılan kapalı (21.12.2026 kararı: herkes `/eslestir` ile sıraya girer).
  */

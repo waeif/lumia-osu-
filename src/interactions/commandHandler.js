@@ -1,4 +1,5 @@
 import { MessageFlags } from 'discord.js';
+import { cooldownKey } from '../lib/cooldown.js';
 import { errorEmbed } from '../lib/embeds.js';
 import { UserError } from '../lib/errors.js';
 import { logger as defaultLogger } from '../lib/logger.js';
@@ -13,6 +14,7 @@ export const GENERIC_ERROR = Object.freeze({
  * Slash komutunu çalıştırır. Hiçbir hata botu çökertmez ve kullanıcı her durumda bir yanıt alır:
  * - UserError → metni olduğu gibi gösterilir.
  * - Diğer hatalar → ayrıntı günlüğe, kullanıcıya yalnızca genel mesaj.
+ * Komut çalışmadan önce kişinin bekleme süresi kontrol edilir (`lib/cooldown.js`).
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
  * @param {Map<string, import('../lib/commandLoader.js').Command>} commands
  * @param {import('../lib/commandLoader.js').CommandContext} ctx Komutlara verilen ortak bağımlılıklar (ör. repos)
@@ -37,6 +39,7 @@ export async function handleCommand(interaction, commands, ctx, logger = default
   }
 
   try {
+    ctx.cooldowns?.consume(interaction.user.id, cooldownKey(interaction));
     await command.execute(interaction, ctx);
   } catch (error) {
     await reportError(interaction, error, context, logger);

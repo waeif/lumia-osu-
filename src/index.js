@@ -3,7 +3,7 @@
  * Discord'a bağlanır.
  * Çalıştırma: npm start  (node --env-file=.env src/index.js)
  */
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
 import { ConfigError, enabledFeatures, loadConfig } from './config.js';
 import { initDatabase } from './db/index.js';
 import { handleAutocomplete } from './interactions/autocompleteHandler.js';
@@ -11,12 +11,14 @@ import { handleButton } from './interactions/buttonHandler.js';
 import { handleCommand } from './interactions/commandHandler.js';
 import { handleModal } from './interactions/modalHandler.js';
 import { COMMANDS_DIR, loadCommands } from './lib/commandLoader.js';
+import { createCooldowns } from './lib/cooldown.js';
 import { logger } from './lib/logger.js';
 import {
   createCancelAnnouncer,
   createLobbyPublisher,
   createMatchAnnouncer,
 } from './lib/matchAnnouncer.js';
+import { installProcessGuards } from './lib/processGuards.js';
 import { createBanchoTransport } from './services/banchoTransport.js';
 import { createLobbyManager } from './services/lobbyManager.js';
 import { createAccountService } from './services/accountService.js';
@@ -109,6 +111,7 @@ const commandContext = Object.freeze({
   pools: createMapPoolService({ repos: database.repos, osuApi }),
   lobbies,
   commands,
+  cooldowns: createCooldowns(),
 });
 
 const client = new Client({
@@ -116,6 +119,10 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds],
   // Güvenli varsayılan: bot hiçbir mesajda @everyone/@here/rol/kişi bahsetmesini tetiklemez.
   allowedMentions: { parse: [] },
+  // Bot adının altında görünen durum metni.
+  presence: {
+    activities: [{ type: ActivityType.Custom, name: 'durum', state: '/eslestir | osu! ranked' }],
+  },
 });
 
 const announceMatch = createMatchAnnouncer({ client, repos: database.repos });
@@ -185,26 +192,40 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.Error, (error) => logger.error({ err: error }, 'Discord istemci hatası'));
 
-// Yakalanmamış bir hata botu çökertmesin; günlüğe yazılsın.
-process.on('unhandledRejection', (reason) => {
-  logger.error({ err: reason }, 'Yakalanmamış Promise hatası');
-});
+/** Kapanış bu süreyi aşarsa zorla çıkılır (pm2 `kill_timeout`undan kısa olmalı). */
+const SHUTDOWN_LIMIT_MS = 8_000;
+let shuttingDown = false;
 
-/** Ctrl+C veya sunucu kapatma sinyalinde bağlantıyı düzgün kapat. */
-async function shutdown(signal) {
-  logger.info({ signal }, 'Lumia kapanıyor');
-  queue.stop();
-  if (expiryTimer) clearInterval(expiryTimer);
-  // Açık lobilere `!mp close` gider; komutların osu!'ya ulaşması için kısa süre beklenir.
-  if (lobbies?.stop() > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
-  osuIrc?.stop();
-  await client.destroy();
-  // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
-  database.close();
-  process.exit(0);
+/**
+ * Ctrl+C, sunucu kapatma sinyali veya kalıcı hatada bağlantıları düzgün kapatır.
+ * @param {string} reason
+ * @param {number} [exitCode] 0 dışında: pm2 hata olarak görür ve yeniden başlatır
+ */
+async function shutdown(reason, exitCode = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ reason }, 'Lumia kapanıyor');
+  setTimeout(() => process.exit(exitCode || 1), SHUTDOWN_LIMIT_MS).unref();
+  try {
+    queue.stop();
+    if (expiryTimer) clearInterval(expiryTimer);
+    // Açık lobilere `!mp close` gider; komutların osu!'ya ulaşması için kısa süre beklenir.
+    if (lobbies?.stop() > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+    osuIrc?.stop();
+    await client.destroy();
+  } catch (error) {
+    logger.error({ err: error }, 'Kapanış sırasında hata');
+  } finally {
+    // Bekleyen yazmalar tamamlanır, WAL dosyası ana dosyaya işlenir.
+    database.close();
+    process.exit(exitCode);
+  }
 }
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
+process.once('SIGINT', () => void shutdown('SIGINT'));
+process.once('SIGTERM', () => void shutdown('SIGTERM'));
+
+// Yakalanmamış hata botu çökertmez; art arda gelirse düzgün kapanır ve pm2 yeniden başlatır.
+installProcessGuards({ logger, onFatal: () => void shutdown('art arda istisna', 1) });
 
 try {
   await client.login(config.discordToken);

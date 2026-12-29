@@ -312,3 +312,35 @@ describe('lobisiz kalan maç iptal edilir (Faz 9: /mac sonuc yok)', () => {
     expect(transport.creating).toHaveLength(1);
   });
 });
+
+describe('beklenmeyen hata', () => {
+  it('lobi olayında hata: o maç iptal, lobi kapanır; diğer lobi sürer, hata dışarı çıkmaz', async () => {
+    const id = match1v1();
+    const otherId = match1v1(p[2], p[3]);
+    manager.enqueue({ guildId: GUILD_A, matchId: id });
+    manager.enqueue({ guildId: GUILD_A, matchId: otherId });
+    const lobbyId = await transport.confirmCreate();
+    const otherLobby = await transport.confirmCreate();
+    transport.bancho(lobbyId, joined('oyuncu1'));
+    // Bozuk olay durum makinesinde istisna fırlatır.
+    expect(() => transport.bancho(lobbyId, null)).not.toThrow();
+    expect(logger.error).toHaveBeenCalledOnce();
+    expect(dbMatch(id).status).toBe('iptal');
+    expect(transport.closed).toEqual([`#mp_${lobbyId}`]);
+    transport.bancho(otherLobby, joined('oyuncu3'));
+    expect(lastView(otherId).joinedPlayerIds).toEqual([p[2].id]);
+    expect(dbMatch(otherId).status).toBe('devam_ediyor');
+  });
+
+  it('lobi açılırken hata: maç iptal edilir, yer boşalır', async () => {
+    const id = match1v1();
+    vi.spyOn(t.repos.mapPools, 'listForMatching').mockImplementationOnce(() => {
+      throw new Error('veritabanı kilitli');
+    });
+    manager.enqueue({ guildId: GUILD_A, matchId: id });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(dbMatch(id).status).toBe('iptal');
+    expect(manager.counts()).toEqual({ active: 0, waiting: 0 });
+  });
+});

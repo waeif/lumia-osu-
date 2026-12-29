@@ -121,6 +121,17 @@ export function createOsuIrc({
   let flushTimer = null;
   let idleTimer = null;
 
+  /** Dinleyicideki bir hata bağlantıyı (ve botu) düşürmesin, yeniden bağlanmayı engellemesin. */
+  function emit(name, payload) {
+    for (const listener of events.listeners(name)) {
+      try {
+        listener(payload);
+      } catch (error) {
+        logger.error({ err: error, event: name }, 'osu! IRC olayı işlenemedi');
+      }
+    }
+  }
+
   /** Kuyruğu atlayarak doğrudan yazar (giriş, PONG). */
   function writeRaw(line) {
     socket?.write(`${line}\r\n`);
@@ -177,7 +188,7 @@ export function createOsuIrc({
         attempt = 0;
         logger.info({ nick }, 'osu! IRC bağlantısı hazır');
         for (const channel of channels) queue.unshift(`JOIN ${channel}`);
-        events.emit('ready');
+        emit('ready');
         flush();
         return;
       case '464':
@@ -185,22 +196,22 @@ export function createOsuIrc({
         logger.error(
           'osu! IRC girişi reddedildi: OSU_IRC_USERNAME / OSU_IRC_PASSWORD yanlış. Lobi kapalı; /eslestir maç kurmaz.',
         );
-        events.emit('authFailed');
+        emit('authFailed');
         socket?.destroy();
         return;
       case 'PRIVMSG': {
         const [target, text = ''] = msg.params;
-        if (msg.nick && target) events.emit('message', { from: msg.nick, target, text });
+        if (msg.nick && target) emit('message', { from: msg.nick, target, text });
         return;
       }
       case 'JOIN': {
         const channel = msg.params[0];
-        if (msg.nick && channel) events.emit('join', { nick: msg.nick, channel });
+        if (msg.nick && channel) emit('join', { nick: msg.nick, channel });
         return;
       }
       case 'PART': {
         const channel = msg.params[0];
-        if (msg.nick && channel) events.emit('part', { nick: msg.nick, channel });
+        if (msg.nick && channel) emit('part', { nick: msg.nick, channel });
         return;
       }
       default:
@@ -252,7 +263,7 @@ export function createOsuIrc({
       clearTimeout(idleTimer);
       clearTimeout(flushTimer);
       flushTimer = null;
-      events.emit('disconnected', { reason: authFailed ? 'auth' : 'closed', wasReady });
+      emit('disconnected', { reason: authFailed ? 'auth' : 'closed', wasReady });
       scheduleReconnect();
     });
   }

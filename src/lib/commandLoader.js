@@ -19,6 +19,7 @@ export const COMMANDS_DIR = fileURLToPath(new URL('../commands/', import.meta.ur
  * @property {ReturnType<typeof import('../services/queueService.js').createQueueService>} queue
  * @property {ReturnType<typeof import('../services/mapPoolService.js').createMapPoolService>} pools
  * @property {ReadonlyMap<string, Command>} commands Yüklü komutlar (`/yardim` listesi)
+ * @property {ReturnType<typeof import('./cooldown.js').createCooldowns>} [cooldowns] Komut bekleme süreleri
  * @property {import('../services/lobbyManager.js').LobbyManager | null} [lobbies] osu! lobileri
  *   (IRC yapılandırılmamışsa null)
  */

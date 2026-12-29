@@ -130,6 +130,20 @@ Tüm alt komutlarda yetki her çağrıda ve butonda sunucu tarafında kontrol ed
 
 Onay butonlarının süresi **5 dakika**; dolunca devre dışı bırakılır, eski butona basan kişiye "Bu onayın süresi doldu, komutu tekrar çalıştır." denir.
 
+## Bekleme Süreleri
+
+Kişi + komut bazlıdır (`src/lib/cooldown.js`); süre dolmadan yazılan komut çalışmaz, kalan saniye gizli yanıtla söylenir.
+
+| Komut | Süre | Neden |
+|---|---|---|
+| `/mac iptal` | 30 sn | Rakibi etiketler |
+| `/hesap bagla` | 15 sn | osu! API çağrısı |
+| `/havuz ekle`, `/turnuva olustur` | 10 sn | osu! API çağrısı / kanala duyuru |
+| `/eslestir`, `/profil`, `/siralama`, `/sonuc bildir` | 5 sn | Sık tekrar, kanala mesaj |
+| Diğerleri | 2 sn | Çift tıklama |
+
+`/hesap dogrula` ve ✅ Doğrula butonunun ayrıca kendi sınırı vardır: denemeler arası 10 sn, en fazla 5 deneme.
+
 ## Girdi Doğrulama Özeti
 
 | Alan | Kural |

@@ -232,4 +232,22 @@ describe('createOsuIrc — yeniden bağlanma', () => {
     expect(net.sockets).toHaveLength(1);
     expect(net.sockets[0].written.at(-1)).toBe('QUIT :Lumia kapanıyor');
   });
+
+  it('dinleyicideki hata günlüğe yazılır; sıradaki mesajlar ve yeniden bağlanma sürer', async () => {
+    login();
+    const seen = vi.fn();
+    irc.on('message', () => {
+      throw new Error('işleyici hatası');
+    });
+    irc.on('message', seen);
+    irc.on('disconnected', () => {
+      throw new Error('kopma işleyicisi hatası');
+    });
+    net.last.serverSends(':a!cho@ppy.sh PRIVMSG #mp_1 :bir', ':a!cho@ppy.sh PRIVMSG #mp_1 :iki');
+    expect(seen).toHaveBeenCalledTimes(2);
+    net.last.drop();
+    await vi.advanceTimersByTimeAsync(RECONNECT_BASE_MS);
+    expect(net.sockets).toHaveLength(2);
+    expect(logger.error).toHaveBeenCalledTimes(3);
+  });
 });
