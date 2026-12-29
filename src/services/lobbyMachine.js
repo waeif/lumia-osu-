@@ -19,7 +19,7 @@
  *   - Lobiden her çıkışta lobiye kalan süre yazılır; maç sırasında çıkan oyuncu 3 dk içinde
  *     dönmezse takımı hükmen kaybeder.
  *   - Lobide yalnızca maçtaki kaptanların numarası ve ban-pick'i sayılır.
- *   - osu! sohbetinde satır sonu yoktur: alt alta listeler satır başına bir mesajdır.
+ *   - osu! sohbetinde satır sonu yoktur: alt alta yazılan havuz listesi satır başına bir mesajdır.
  */
 import { userKey } from './banchoParser.js';
 import {
@@ -31,7 +31,6 @@ import {
   modsFor,
   parseDraftCommand,
   pickOptions,
-  slotLines,
   slotList,
   teamTotals,
 } from './draftRules.js';
@@ -343,10 +342,10 @@ function nextBan(s, actions) {
   const [team, ...rest] = s.banQueue;
   if (team === undefined) return nextPick(s, actions, s.firstPickTeam);
   const options = banOptions(poolMaps(s), bannedSlots(s));
-  sayLines(actions, [
-    `BAN sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Banlanacak mapi yaz, ör. ${options[0].slot}`,
-    ...slotLines(options),
-  ]);
+  actions.push({
+    type: 'say',
+    text: `BAN sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Banlanacak mapi yaz, ör. ${options[0].slot}. Seçenekler: ${slotList(options)}`,
+  });
   actions.push({ type: 'publish' });
   return withTimer(
     { ...s, phase: 'ban', turn: team, banQueue: rest, note: `${teamName(s, team)} banlıyor` },
@@ -363,10 +362,10 @@ function nextPick(s, actions, team) {
     return startMap({ ...s, turn: null }, actions, { ...tb, pickedBy: null });
   }
   const options = pickOptions(poolMaps(s), bannedSlots(s), pickedSlots(s));
-  sayLines(actions, [
-    `PICK sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Oynanacak mapi yaz, ör. ${options[0].slot}`,
-    ...slotLines(options),
-  ]);
+  actions.push({
+    type: 'say',
+    text: `PICK sırası: ${captainOf(s, team).name} (${DRAFT_TIMEOUT_MS / 1000} sn). Oynanacak mapi yaz, ör. ${options[0].slot}. Seçenekler: ${slotList(options)}`,
+  });
   actions.push({ type: 'publish' });
   return withTimer(
     { ...s, phase: 'pick', turn: team, note: `${teamName(s, team)} seçiyor` },
