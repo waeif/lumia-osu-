@@ -15,6 +15,11 @@ const view = (overrides = {}) => ({
   choices: [],
   rolls: { 1: null, 2: null },
   firstPickTeam: null,
+  bans: [],
+  played: [],
+  score: { 1: 0, 2: 0 },
+  turn: null,
+  currentSlot: null,
   queuePosition: null,
   fallbackReason: null,
   ...overrides,
@@ -66,10 +71,17 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
     embed = lobbyMatchMessage(
       match,
       view({
-        phase: 'hazir',
+        phase: 'pick',
         pool: { name: 'Orta', elo: 1000 },
         rolls: { 1: 20, 2: 70 },
         firstPickTeam: 2,
+        turn: 1,
+        score: { 1: 1, 2: 0 },
+        bans: [
+          { team: 1, slot: 'HD1' },
+          { team: 2, slot: null },
+        ],
+        played: [{ slot: 'NM1', pickedBy: 2, winnerTeam: 1, totals: { 1: 812_345, 2: 790_111 } }],
       }),
     ).embeds[0].data;
     expect(embed.fields[2].value).toBe('**Orta** · ELO 1000');
@@ -77,8 +89,53 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
       name: '🎲 Roll',
       value: 'oyuncu1: **20** · oyuncu2: **70**',
     });
-    expect(embed.description).toContain('ilk seçimi **oyuncu2** yapar');
-    expect(embed.description).toContain('/mac sonuc');
+    expect(embed.description).toBe(
+      '🎯 oyuncu1 (1) - oyuncu2 (0) · Seçim sırası **oyuncu1**’da (lobide `pick HD1` gibi, 90 sn).',
+    );
+    expect(embed.fields[4]).toMatchObject({
+      name: '🗺️ Mapler',
+      value:
+        '🚫 oyuncu1: HD1 · oyuncu2: atlandı\n`NM1` oyuncu2 seçti · ✅ **oyuncu1** (812.345 – 790.111)',
+    });
+    expect(embed.description).not.toContain('/mac sonuc');
+  });
+
+  it('skorla biten maç: skor satırı, kazanan ve ELO değişimi', () => {
+    t.repos.transactions.completeRankedMatch(GUILD_A, {
+      matchId: id,
+      winnerTeam: 1,
+      team1Score: 4,
+      team2Score: 2,
+      actorId: 'lumia',
+      ratingChanges: [
+        {
+          playerId: p1.id,
+          mode: '1v1',
+          rankedMatchId: id,
+          eloBefore: STARTING_ELO,
+          eloAfter: STARTING_ELO + 16,
+          reason: 'mac',
+          outcome: 'win',
+        },
+        {
+          playerId: p2.id,
+          mode: '1v1',
+          rankedMatchId: id,
+          eloBefore: STARTING_ELO,
+          eloAfter: STARTING_ELO - 16,
+          reason: 'mac',
+          outcome: 'loss',
+        },
+      ],
+    });
+    const done = t.repos.rankedMatches.findById(GUILD_A, id);
+    const embed = lobbyMatchMessage(done, view({ phase: 'bitti', score: { 1: 4, 2: 2 } })).embeds[0]
+      .data;
+    expect(embed.description).toBe(
+      '🏆 Tamamlandı: **oyuncu1 (4) - oyuncu2 (2)**. Kazanan: **oyuncu1**.',
+    );
+    expect(embed.fields[0].value).toContain(`+16 → ${STARTING_ELO + 16}`);
+    expect(embed.fields[1].value).toContain(`-16 → ${STARTING_ELO - 16}`);
   });
 
   it('yedek yol: neden ve /mac sonuc; lobi yoksa buton yok', () => {

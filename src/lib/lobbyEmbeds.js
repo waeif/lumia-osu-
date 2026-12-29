@@ -1,6 +1,7 @@
 /**
- * Canlı maç mesajı (Faz 8): eşleşme duyurusu, lobi her adımda ilerledikçe bu embed ile
- * güncellenir. İki takım iki sütunda, havuz adı ve ELO'su, 🎲 roll sonuçları; osu! lobisi Link
+ * Canlı maç mesajı (Faz 8–9): eşleşme duyurusu, lobi her adımda ilerledikçe bu embed ile
+ * güncellenir. İki takım iki sütunda, havuz adı ve ELO'su, 🎲 roll sonuçları, 🚫 banlar ve
+ * oynanan mapler (kazanan, skorlar), maç skoru; maç bitince ELO değişimi; osu! lobisi Link
  * butonu. Durum her zaman yazıyla da belirtilir (yalnızca emojiyle değil).
  */
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown } from 'discord.js';
@@ -15,6 +16,30 @@ export const lobbyUrl = (lobbyId) => `https://osu.ppy.sh/mp/${lobbyId}`;
 /** @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match @param {1 | 2} team */
 const captainName = (match, team) => playerName(match.players.find((p) => p.team === team));
 
+/** 1v1: oyuncu adı; 2v2: `kaptan takımı`. */
+const sideName = (match, team) =>
+  match.mode === '2v2' ? `${captainName(match, team)} takımı` : captainName(match, team);
+
+const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+/** Ban ve oynanan mapler; hizalı satırlar. */
+function draftValue(match, view) {
+  const lines = [];
+  if (view.bans.length > 0) {
+    lines.push(
+      `🚫 ${view.bans.map((b) => `${sideName(match, b.team)}: ${b.slot ?? 'atlandı'}`).join(' · ')}`,
+    );
+  }
+  for (const p of view.played) {
+    const who = p.pickedBy ? sideName(match, p.pickedBy) : 'tiebreaker';
+    lines.push(
+      `\`${p.slot.padEnd(3)}\` ${who} seçti · ✅ **${sideName(match, p.winnerTeam)}** (${formatScore(p.totals[1])} – ${formatScore(p.totals[2])})`,
+    );
+  }
+  if (view.currentSlot) lines.push(`▶️ \`${view.currentSlot.padEnd(3)}\` oynanıyor`);
+  return lines.length > 0 ? lines.join('\n') : null;
+}
+
 /**
  * Aşama satırı.
  * @param {import('../db/repositories/rankedMatchRepository.js').RankedMatch} match
@@ -27,9 +52,10 @@ function phaseLine(match, view) {
   if (match.status === 'tamamlandi') {
     const winner = captainName(match, match.winnerTeam);
     return match.resultType === 'hukmen'
-      ? `⚪ Tamamlandı (hükmen): ${winner} ${match.mode === '2v2' ? 'takımı ' : ''}kazandı, rakip lobiye gelmedi.`
-      : `⚪ Tamamlandı: ${match.team1Score}–${match.team2Score}.`;
+      ? `⚪ Tamamlandı (hükmen): ${winner} ${match.mode === '2v2' ? 'takımı ' : ''}kazandı, rakip lobide değildi.`
+      : `🏆 Tamamlandı: **${sideName(match, 1)} (${match.team1Score}) - ${sideName(match, 2)} (${match.team2Score})**. Kazanan: **${sideName(match, match.winnerTeam)}**.`;
   }
+  const score = `${sideName(match, 1)} (${view.score[1]}) - ${sideName(match, 2)} (${view.score[2]})`;
   switch (view.phase) {
     case 'sirada':
       return `⏳ Sırada (${view.queuePosition}.): Lumia’nın açık lobi sınırı dolu, yer açılınca lobi açılacak.`;
@@ -41,8 +67,14 @@ function phaseLine(match, view) {
       return '🗳️ Havuz oylaması: kaptanlar lobide numara yazıyor (aynıysa o havuz, farklıysa rastgele).';
     case 'roll':
       return '🎲 Roll: kaptanlar lobide `!roll` yazıyor; yüksek atan ilk seçimi yapar.';
-    case 'hazir':
-      return `🔵 Hazır: ilk seçimi **${captainName(match, view.firstPickTeam)}** yapar. Maçı oynayın; bitince sonucu \`/mac sonuc\` ile bildirin.`;
+    case 'ban':
+      return `🚫 Ban: sıra **${sideName(match, view.turn)}**’da (lobide \`ban NM2\` gibi yazılır, 90 sn).`;
+    case 'pick':
+      return `🎯 ${score} · Seçim sırası **${sideName(match, view.turn)}**’da (lobide \`pick HD1\` gibi, 90 sn).`;
+    case 'bekleniyor':
+      return `⏱️ ${score} · ${view.currentSlot} birazdan başlıyor (herkes hazır olunca veya 120 sn sonra).`;
+    case 'oynaniyor':
+      return `🔵 ${score} · ${view.currentSlot} oynanıyor; skor bitince otomatik yazılır.`;
     case 'yedek':
       return `${EMOJI.warning} ${view.fallbackReason ?? 'osu! lobisi açılamadı.'} Maçı osu!’da kendiniz kurup oynayın; sonucu \`/mac sonuc\` ile bildirin.`;
     default:
@@ -66,7 +98,11 @@ export function lobbyMatchEmbed(match, view) {
       .filter((p) => p.team === team)
       .map((p) => {
         const mark = showJoin ? (joined.has(p.playerId) ? '✅ geldi · ' : '⏳ bekleniyor · ') : '';
-        return `${mark}<@${p.discordId}> · ${playerName(p)} · ${EMOJI.elo} ${p.eloBefore}`;
+        const elo =
+          p.eloAfter === null || p.eloAfter === undefined
+            ? `${p.eloBefore}`
+            : `${p.eloAfter - p.eloBefore >= 0 ? '+' : ''}${p.eloAfter - p.eloBefore} → ${p.eloAfter}`;
+        return `${mark}<@${p.discordId}> · ${playerName(p)} · ${EMOJI.elo} ${elo}`;
       })
       .join('\n'),
     inline: true,
@@ -91,6 +127,7 @@ export function lobbyMatchEmbed(match, view) {
       : `${captainName(match, 1)}: **${r1 ?? '…'}** · ${captainName(match, 2)}: **${r2 ?? '…'}**`;
 
   const finished = match.status === 'tamamlandi' || match.status === 'iptal';
+  const draft = draftValue(match, view);
   return createEmbed({
     color: match.status === 'iptal' ? COLORS.error : finished ? COLORS.success : COLORS.osu,
     title: `${EMOJI.match} Maç #${match.id} · ${MODE_BADGES[match.mode]}`,
@@ -100,6 +137,7 @@ export function lobbyMatchEmbed(match, view) {
       teamField(2),
       { name: `${POOL_EMOJI} Havuz`, value: poolValue, inline: false },
       { name: '🎲 Roll', value: rollValue, inline: false },
+      ...(draft ? [{ name: '🗺️ Mapler', value: draft.slice(0, 1024), inline: false }] : []),
     ],
   });
 }

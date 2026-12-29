@@ -21,6 +21,7 @@ export const ACTIVE_RANKED_STATUSES = Object.freeze(
  * @property {string | null} osuUsername
  * @property {1 | 2} team
  * @property {number} eloBefore Eşleşme anındaki ELO
+ * @property {number | null} eloAfter Maç sonucu işlendiyse sonraki ELO (yoksa null)
  */
 
 /**
@@ -109,7 +110,11 @@ export function createRankedMatchRepository(db) {
            p.discord_id    AS discordId,
            p.osu_username  AS osuUsername,
            rp.team,
-           rp.elo_before   AS eloBefore
+           rp.elo_before   AS eloBefore,
+           (SELECT h.elo_after FROM rating_history h
+             WHERE h.ranked_match_id = rp.ranked_match_id AND h.player_id = rp.player_id
+               AND h.reason = 'mac'
+             ORDER BY h.id DESC LIMIT 1) AS eloAfter
       FROM ranked_match_players rp
       JOIN players p ON p.id = rp.player_id
      WHERE rp.ranked_match_id = ?
