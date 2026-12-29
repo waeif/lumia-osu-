@@ -86,39 +86,79 @@ export function createCancelAnnouncer({ client, logger = defaultLogger }) {
   };
 }
 
+/** Aynı maç mesajının iki düzenlemesi arasındaki en kısa süre (Discord hız sınırına saygı). */
+export const MIN_EDIT_INTERVAL_MS = 2000;
+
 /**
- * Canlı maç mesajı (Faz 8): lobi her adımda ilerledikçe eşleşme duyurusunu düzenler. Aynı maçın
- * düzenlemeleri sırayla yapılır (eski görünüm yenisinin üstüne yazılmasın). Mesaj yoksa veya
- * düzenlenemiyorsa yalnızca günlüğe yazılır.
+ * Canlı maç mesajı (Faz 8–9): lobi her adımda ilerledikçe eşleşme duyurusunu düzenler.
+ * - Aynı maçın düzenlemeleri sırayla yapılır (eski görünüm yenisinin üstüne yazılmaz).
+ * - Maç başına en fazla `MIN_EDIT_INTERVAL_MS`'de bir düzenleme; arada gelen görünümlerden
+ *   yalnızca **en sonuncusu** gönderilir (ara durumlar atlanır, son durum her zaman yazılır).
+ * - Mesaj bir kez çekilir ve saklanır; her düzenlemede yeniden istenmez. Hata olursa unutulur.
+ * Mesaj yoksa veya düzenlenemiyorsa yalnızca günlüğe yazılır. discord.js 429'da kendisi bekler.
  * @param {object} deps
  * @param {{ channels: { fetch: (id: string) => Promise<any> } }} deps.client
  * @param {import('../db/index.js').Repositories} deps.repos
  * @param {import('pino').Logger} [deps.logger]
+ * @param {() => number} [deps.now]
+ * @param {(ms: number) => Promise<void>} [deps.sleep]
  * @returns {(guildId: string, matchId: number, view: import('../services/lobbyManager.js').LobbyView) => Promise<void>}
  */
-export function createLobbyPublisher({ client, repos, logger = defaultLogger }) {
-  /** @type {Map<number, Promise<void>>} */
-  const chains = new Map();
-  async function edit(guildId, matchId, view) {
+export function createLobbyPublisher({
+  client,
+  repos,
+  logger = defaultLogger,
+  now = Date.now,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
+  /**
+   * @typedef {object} Slot
+   * @property {{ guildId: string, view: import('../services/lobbyManager.js').LobbyView } | null} pending
+   * @property {Promise<void> | null} running
+   * @property {number} lastAt Son düzenlemenin zamanı
+   * @property {any} message Saklanan Discord mesajı
+   */
+  /** @type {Map<number, Slot>} */
+  const slots = new Map();
+
+  async function edit(slot, guildId, matchId, view) {
     const match = repos.rankedMatches.findById(guildId, matchId);
     if (!match?.announcementChannelId || !match.announcementMessageId) return;
     try {
-      const channel = await client.channels.fetch(match.announcementChannelId);
-      if (!channel || channel.guildId !== guildId || !channel.messages) return;
-      const message = await channel.messages.fetch(match.announcementMessageId);
-      await message.edit(lobbyMatchMessage(match, view));
+      if (!slot.message) {
+        const channel = await client.channels.fetch(match.announcementChannelId);
+        if (!channel || channel.guildId !== guildId || !channel.messages) return;
+        slot.message = await channel.messages.fetch(match.announcementMessageId);
+      }
+      await slot.message.edit(lobbyMatchMessage(match, view));
     } catch (error) {
+      slot.message = null;
       logger.warn({ err: error, guildId, matchId }, 'Canlı maç mesajı güncellenemedi');
     }
   }
+
+  async function drain(slot, matchId) {
+    while (slot.pending) {
+      const wait = slot.lastAt + MIN_EDIT_INTERVAL_MS - now();
+      if (wait > 0) await sleep(wait);
+      const { guildId, view } = slot.pending;
+      slot.pending = null;
+      await edit(slot, guildId, matchId, view);
+      slot.lastAt = now();
+    }
+    slot.running = null;
+    // Biten maçın kaydı tutulmaz (bellek sızmasın); yeni görünüm gelirse yeniden oluşur.
+    if (repos.rankedMatches.findById(slot.guildId, matchId)?.finishedAt) slots.delete(matchId);
+  }
+
   return (guildId, matchId, view) => {
-    const next = (chains.get(matchId) ?? Promise.resolve()).then(() =>
-      edit(guildId, matchId, view),
-    );
-    chains.set(matchId, next);
-    void next.finally(() => {
-      if (chains.get(matchId) === next) chains.delete(matchId);
-    });
-    return next;
+    let slot = slots.get(matchId);
+    if (!slot || slot.guildId !== guildId) {
+      slot = { guildId, pending: null, running: null, lastAt: -Infinity, message: null };
+      slots.set(matchId, slot);
+    }
+    slot.pending = { guildId, view };
+    slot.running ??= drain(slot, matchId);
+    return slot.running;
   };
 }

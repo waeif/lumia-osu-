@@ -1,7 +1,7 @@
 import { ButtonStyle } from 'discord.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lobbyMatchMessage } from '../../src/lib/lobbyEmbeds.js';
-import { createLobbyPublisher } from '../../src/lib/matchAnnouncer.js';
+import { MIN_EDIT_INTERVAL_MS, createLobbyPublisher } from '../../src/lib/matchAnnouncer.js';
 import { COLORS } from '../../src/lib/constants.js';
 import { createTestDb, GUILD_A, GUILD_B } from '../helpers/db.js';
 import { linkedPlayer, seedRankedMatch } from '../helpers/fixtures.js';
@@ -194,12 +194,11 @@ describe('lobbyMatchMessage (canlı maç mesajı)', () => {
 });
 
 describe('createLobbyPublisher', () => {
-  it('eşleşme duyurusunu düzenler; aynı maçın düzenlemeleri sırayla', async () => {
+  it('düzenlemeler sırayla, en fazla 2 sn’de bir; aradakiler atlanır, son durum yazılır', async () => {
     t.repos.rankedMatches.setAnnouncement(GUILD_A, id, '400000000000000001', '500000000000000001');
     const edits = [];
     const message = {
       edit: vi.fn(async (payload) => {
-        await new Promise((r) => setTimeout(r, 5));
         edits.push(payload.embeds[0].data.description);
       }),
     };
@@ -208,13 +207,30 @@ describe('createLobbyPublisher', () => {
         fetch: vi.fn(async () => ({ guildId: GUILD_A, messages: { fetch: async () => message } })),
       },
     };
-    const publish = createLobbyPublisher({ client, repos: t.repos, logger: { warn: vi.fn() } });
+    let clock = 0;
+    const waits = [];
+    const sleep = async (ms) => {
+      waits.push(ms);
+      clock += ms;
+    };
+    const publish = createLobbyPublisher({
+      client,
+      repos: t.repos,
+      logger: { warn: vi.fn() },
+      now: () => clock,
+      sleep,
+    });
     await Promise.all([
       publish(GUILD_A, id, view({ phase: 'olusturuluyor', lobbyId: null })),
-      publish(GUILD_A, id, view({ phase: 'katilma' })),
+      publish(GUILD_A, id, view({ phase: 'katilma' })), // atlanır
+      publish(GUILD_A, id, view({ phase: 'roll' })),
     ]);
+    expect(edits).toHaveLength(2);
     expect(edits[0]).toContain('açılıyor');
-    expect(edits[1]).toContain('3 dakika');
+    expect(edits[1]).toContain('Roll');
+    expect(waits).toEqual([MIN_EDIT_INTERVAL_MS]);
+    // Mesaj bir kez çekildi, sonra saklandı.
+    expect(client.channels.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('başka sunucunun kanalı düzenlenmez; hata botu çökertmez', async () => {
